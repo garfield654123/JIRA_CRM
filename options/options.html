@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jira CRM 擴充設定</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+      max-width: 1800px;
+      margin: 0 auto;
+      padding: 20px;
+      background-color: #f4f5f7;
+    }
+
+    .container {
+      display: flex;
+      gap: 24px;
+      align-items: flex-start;
+    }
+
+    .left-panel {
+      flex: 1;
+      min-width: 0;
+      background: white;
+      border-radius: 8px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    .middle-panel {
+      flex: 0 0 400px;
+      background: white;
+      border-radius: 8px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      position: sticky;
+      top: 20px;
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
+    }
+
+    .right-panel {
+      flex: 0 0 450px;
+      background: white;
+      border-radius: 8px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      position: sticky;
+      top: 20px;
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
+    }
+
+    @media (max-width: 1400px) {
+      .container {
+        flex-wrap: wrap;
+      }
+
+      .middle-panel,
+      .right-panel {
+        flex: 1;
+        min-width: 350px;
+      }
+    }
+
+    @media (max-width: 1024px) {
+      .container {
+        flex-direction: column;
+      }
+
+      .middle-panel,
+      .right-panel {
+        flex: 1;
+        position: static;
+        max-height: none;
+      }
+    }
+
+    h1 {
+      margin-top: 0;
+      color: #172B4D;
+      font-size: 24px;
+      font-weight: 600;
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      color: #172B4D;
+      font-weight: 500;
+      font-size: 14px;
+    }
+
+    input[type="text"],
+    input[type="password"] {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid #DFE1E6;
+      border-radius: 3px;
+      font-size: 14px;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus,
+    input[type="password"]:focus {
+      outline: none;
+      border-color: #0052CC;
+      box-shadow: 0 0 0 2px rgba(0, 82, 204, 0.1);
+    }
+
+    .help-text {
+      font-size: 12px;
+      color: #6B778C;
+      margin-top: 4px;
+    }
+
+    .help-text a {
+      color: #0052CC;
+      text-decoration: none;
+    }
+
+    .help-text a:hover {
+      text-decoration: underline;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 24px;
+    }
+
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 3px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    .btn-primary {
+      background-color: #0052CC;
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background-color: #0065FF;
+    }
+
+    .btn-secondary {
+      background-color: #F4F5F7;
+      color: #172B4D;
+    }
+
+    .btn-secondary:hover {
+      background-color: #EBECF0;
+    }
+
+    .btn-test {
+      background-color: #36B37E;
+      color: white;
+    }
+
+    .btn-test:hover {
+      background-color: #4BCE97;
+    }
+
+    .status-message {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 3px;
+      font-size: 14px;
+      display: none;
+    }
+
+    .status-message.success {
+      background-color: #E3FCEF;
+      color: #006644;
+      border: 1px solid #ABF5D1;
+      display: block;
+    }
+
+    .status-message.error {
+      background-color: #FFEBE6;
+      color: #BF2600;
+      border: 1px solid #FF8F73;
+      display: block;
+    }
+
+    .status-message.info {
+      background-color: #DEEBFF;
+      color: #0052CC;
+      border: 1px solid #B3D4FF;
+      display: block;
+    }
+
+    /* 區塊樣式 */
+    .section {
+      margin-top: 0;
+    }
+
+    .section h2 {
+      margin: 0 0 8px 0;
+      color: #172B4D;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .section-desc {
+      margin: 0 0 16px 0;
+      color: #6B778C;
+      font-size: 14px;
+    }
+
+    /* 統計資訊區塊 */
+    .stats-box {
+      background: linear-gradient(135deg, #FAFBFC 0%, #F4F5F7 100%);
+      border: 1px solid #DFE1E6;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    .stats-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      font-weight: 600;
+      color: #172B4D;
+    }
+
+    .last-updated {
+      font-size: 12px;
+      color: #6B778C;
+      font-weight: normal;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .right-panel .stats-grid {
+      gap: 8px;
+    }
+
+    .right-panel .stat-value {
+      font-size: 24px;
+    }
+
+    .right-panel .stat-label {
+      font-size: 11px;
+    }
+
+    .stat-item {
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: 700;
+      color: #0052CC;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: #6B778C;
+      margin-top: 4px;
+    }
+
+    /* 進度條 */
+    .progress-container {
+      margin-bottom: 20px;
+    }
+
+    .progress-text {
+      font-size: 14px;
+      color: #172B4D;
+      margin-bottom: 8px;
+    }
+
+    .progress-bar {
+      height: 8px;
+      background-color: #DFE1E6;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #0052CC 0%, #4C9AFF 100%);
+      border-radius: 4px;
+      width: 0%;
+      transition: width 0.3s ease;
+      animation: progress-pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes progress-pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.7;
+      }
+    }
+
+    /* 按鈕禁用狀態 */
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    button:disabled:hover {
+      background-color: inherit;
+    }
+
+    .btn-primary:disabled {
+      background-color: #0052CC;
+    }
+
+    .btn-secondary:disabled {
+      background-color: #F4F5F7;
+    }
+
+    /* 公司列表樣式 */
+    .company-item {
+      padding: 8px 12px;
+      margin-bottom: 4px;
+      background: white;
+      border: 1px solid #DFE1E6;
+      border-radius: 3px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .company-item:hover {
+      background: #F4F5F7;
+    }
+
+    .company-name {
+      flex: 1;
+      color: #172B4D;
+      font-weight: 500;
+    }
+
+    .company-tax-id {
+      color: #0052CC;
+      font-weight: 600;
+      margin-left: 12px;
+      padding: 2px 8px;
+      background: #DEEBFF;
+      border-radius: 3px;
+      font-size: 12px;
+      transition: background-color 0.2s;
+    }
+
+    .company-tax-id:hover {
+      background: #B3D4FF;
+      text-decoration: underline;
+    }
+
+    .company-no-tax {
+      color: #6B778C;
+      font-style: italic;
+      margin-left: 12px;
+      font-size: 12px;
+    }
+
+    /* 搜尋功能樣式 */
+    #companySearchInput:focus {
+      outline: none;
+      border-color: #0052CC;
+      box-shadow: 0 0 0 2px rgba(0, 82, 204, 0.1);
+    }
+
+    #clearSearchBtn:hover {
+      color: #172B4D;
+      background: #F4F5F7;
+      border-radius: 3px;
+    }
+
+    /* 搜尋高亮 */
+    .search-highlight {
+      background-color: #FFE380;
+      padding: 2px 0;
+      font-weight: 600;
+    }
+
+    /* 搜尋結果隱藏 */
+    .company-item.hidden {
+      display: none;
+    }
+
+    /* API 端點樣式 */
+    .api-endpoint-input {
+      width: 100%;
+      padding: 6px 32px 6px 8px;
+      border: 1px solid #DFE1E6;
+      border-radius: 3px;
+      font-size: 12px;
+      font-family: 'Courier New', monospace;
+      background-color: #FFFFFF;
+      color: #172B4D;
+      cursor: text;
+      user-select: all;
+    }
+
+    .api-endpoint-input:focus {
+      outline: none;
+      border-color: #0052CC;
+      box-shadow: 0 0 0 2px rgba(0, 82, 204, 0.1);
+    }
+
+    .api-copy-btn {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px 6px;
+      color: #6B778C;
+      font-size: 14px;
+      border-radius: 3px;
+      transition: all 0.2s;
+    }
+
+    .api-copy-btn:hover {
+      background: #F4F5F7;
+      color: #0052CC;
+    }
+
+    .api-copy-btn:active {
+      background: #EBECF0;
+    }
+
+    .api-status {
+      min-height: 16px;
+    }
+
+    .api-status.success {
+      color: #36B37E;
+    }
+
+    .api-status.error {
+      color: #DE350B;
+    }
+
+    .api-status.warning {
+      color: #FFAB00;
+    }
+
+    .api-status.pending {
+      color: #6B778C;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="left-panel">
+      <h1>Jira CRM 擴充設定</h1>
+
+      <form id="settingsForm">
+      <div class="form-group">
+        <label for="jiraDomain">Jira Domain</label>
+        <input type="text" id="jiraDomain" placeholder="例如: yourcompany.atlassian.net" required>
+        <div class="help-text">您的 Jira Cloud 網域（不含 https://）</div>
+      </div>
+
+      <div class="form-group">
+        <label for="jiraEmail">Jira Email</label>
+        <input type="email" id="jiraEmail" placeholder="您的 Jira 帳號 Email" required>
+        <div class="help-text">用於 API 認證的 Email 帳號</div>
+      </div>
+
+      <div class="form-group">
+        <label for="jiraApiToken">Jira API Token</label>
+        <input type="password" id="jiraApiToken" placeholder="輸入您的 API Token" required>
+        <div class="help-text">
+          請到 <a href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank">Atlassian Account
+            Settings</a> 建立 API Token
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="companyFieldId">公司欄位 ID（選填）</label>
+        <input type="text" id="companyFieldId" placeholder="例如: customfield_10001">
+        <div class="help-text">
+          如果留空，系統會嘗試自動偵測「公司」相關欄位。您可以在 Jira Issue 頁面查看欄位的 data-testid 或 ID 屬性。
+        </div>
+      </div>
+
+      <div class="button-group">
+        <button type="submit" class="btn-primary">儲存設定</button>
+        <button type="button" id="testConnection" class="btn-test">測試連線</button>
+        <button type="button" id="resetSettings" class="btn-secondary">重置</button>
+      </div>
+
+      <div id="statusMessage" class="status-message"></div>
+    </form>
+
+    <hr style="margin: 24px 0; border: none; border-top: 1px solid #DFE1E6;">
+
+    <div class="section">
+      <h2>公司統編資訊</h2>
+      <p class="section-desc">從 JIRA 抓取客戶名稱欄位的選項值，解析公司名稱與統編資訊。</p>
+
+      <div class="form-group">
+        <label for="customerFieldId">客戶名稱欄位 ID（選填）</label>
+        <input type="text" id="customerFieldId" placeholder="例如: customfield_10001">
+        <div class="help-text">
+          如果留空，系統會嘗試自動偵測「客戶名稱」或「客戶」相關欄位。
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="issueKey">Issue Key（選填，建議填寫）</label>
+        <input type="text" id="issueKey" placeholder="例如: PROJ-123">
+        <div class="help-text">
+          指定一個包含客戶名稱欄位的 Issue Key，系統會從該 Issue 的 Edit Meta 取得所有選項值。這是最可靠的方法。
+        </div>
+      </div>
+
+      <div id="progressContainer" class="progress-container" style="display: none;">
+        <div class="progress-text" id="progressText">準備中...</div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <div class="button-group">
+        <button type="button" id="updateCustomerData" class="btn-primary">
+          🔄 更新公司統編資訊
+        </button>
+        <button type="button" id="exportCustomerData" class="btn-secondary" disabled>
+          📥 匯出 JSON
+        </button>
+      </div>
+
+      <div id="customerStatusMessage" class="status-message"></div>
+    </div>
+    </div>
+
+    <!-- 中間面板：公司統編資訊顯示 -->
+    <div class="middle-panel">
+      <h2 style="margin-top: 0; color: #172B4D; font-size: 20px; font-weight: 600;">
+        📊 公司統編資訊
+      </h2>
+
+      <div id="customerDataStats" class="stats-box" style="display: none;">
+        <div class="stats-header">
+          <span>統計資訊</span>
+          <span id="lastUpdated" class="last-updated"></span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-value" id="statTotal">0</div>
+            <div class="stat-label">總選項數</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="statWithTaxId">0</div>
+            <div class="stat-label">有統編</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="statWithoutTaxId">0</div>
+            <div class="stat-label">無統編</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 搜尋功能 -->
+      <div id="searchContainer" style="display: none; margin-top: 20px; margin-bottom: 16px;">
+        <div style="position: relative;">
+          <input type="text" id="companySearchInput" placeholder="🔍 搜尋統編或公司名稱..." 
+                 style="width: 100%; padding: 8px 32px 8px 12px; border: 1px solid #DFE1E6; border-radius: 4px; font-size: 14px; transition: border-color 0.2s;">
+          <button type="button" id="clearSearchBtn" 
+                  style="position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 4px 8px; color: #6B778C; display: none; font-size: 18px; line-height: 1;">
+            ×
+          </button>
+        </div>
+        <div id="searchResultCount" style="margin-top: 8px; font-size: 12px; color: #6B778C; display: none;">
+          <span id="searchResultText"></span>
+        </div>
+      </div>
+
+      <!-- 公司統編列表 -->
+      <div id="companyListContainer" style="display: none; margin-top: 20px;">
+        <h3 style="margin: 0 0 12px 0; color: #172B4D; font-size: 16px; font-weight: 600;">
+          📋 已設定的公司統編列表
+        </h3>
+        <div style="background: #FAFBFC; border: 1px solid #DFE1E6; border-radius: 4px; padding: 12px; max-height: calc(100vh - 300px); overflow-y: auto;">
+          <div id="companyList" style="font-size: 13px;">
+            <!-- 公司列表將動態插入這裡 -->
+          </div>
+        </div>
+        <div style="margin-top: 8px; font-size: 12px; color: #6B778C;">
+          <span id="companyListSummary"></span>
+        </div>
+      </div>
+
+      <!-- 空狀態提示 -->
+      <div id="emptyState" style="text-align: center; padding: 40px 20px; color: #6B778C;">
+        <div style="font-size: 48px; margin-bottom: 16px;">📋</div>
+        <div style="font-size: 14px; line-height: 1.5;">
+          點擊左側的「更新公司統編資訊」按鈕<br>
+          即可在此查看公司統編列表
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側面板：CRM API 查詢 -->
+    <div class="right-panel">
+      <h2 style="margin-top: 0; color: #172B4D; font-size: 20px; font-weight: 600;">
+        🔍 CRM API 查詢
+      </h2>
+      <p style="color: #6B778C; font-size: 14px; margin: 0 0 16px 0;">
+        使用統編或公司名稱查詢 CRM 系統中的相關資訊
+      </p>
+
+      <!-- API 測試按鈕 -->
+      <div style="margin-bottom: 16px; padding: 12px; background: #F4F5F7; border-radius: 4px; border: 1px solid #DFE1E6;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <div style="font-weight: 600; color: #172B4D; font-size: 14px; margin-bottom: 4px;">API 連線狀態</div>
+            <div id="crmApiStatus" style="font-size: 12px; color: #6B778C;">未測試</div>
+          </div>
+          <button type="button" id="crmTestApiBtn" class="btn-test" style="padding: 6px 12px; font-size: 12px;">
+            🔍 測試 API
+          </button>
+        </div>
+      </div>
+
+      <!-- API 端點顯示區塊 -->
+      <div style="margin-bottom: 20px; padding: 12px; background: #FAFBFC; border-radius: 4px; border: 1px solid #DFE1E6;">
+        <div style="font-weight: 600; color: #172B4D; font-size: 14px; margin-bottom: 12px;">
+          📡 API 端點資訊
+        </div>
+        
+        <!-- 聯絡人 API -->
+        <div class="api-endpoint-item" style="margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; margin-bottom: 4px;">
+            <label style="font-size: 12px; color: #6B778C; font-weight: 500; min-width: 60px;">聯絡人</label>
+            <div style="flex: 1; position: relative;">
+              <input type="text" id="apiEndpointContact" value="/api/ha-crm/contact/get-specific-ha-contacts" 
+                     readonly class="api-endpoint-input">
+              <button type="button" class="api-copy-btn" data-endpoint="apiEndpointContact" title="複製端點">
+                📋
+              </button>
+            </div>
+          </div>
+          <div class="api-status" id="apiStatusContact" style="font-size: 11px; color: #6B778C; margin-left: 64px; margin-top: 2px;">
+            <!-- 狀態將動態顯示 -->
+          </div>
+        </div>
+
+        <!-- 版更客戶 API -->
+        <div class="api-endpoint-item" style="margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; margin-bottom: 4px;">
+            <label style="font-size: 12px; color: #6B778C; font-weight: 500; min-width: 60px;">版更客戶</label>
+            <div style="flex: 1; position: relative;">
+              <input type="text" id="apiEndpointCustomer" value="/api/ha-crm/customer-update/get-customer-updates" 
+                     readonly class="api-endpoint-input">
+              <button type="button" class="api-copy-btn" data-endpoint="apiEndpointCustomer" title="複製端點">
+                📋
+              </button>
+            </div>
+          </div>
+          <div class="api-status" id="apiStatusCustomer" style="font-size: 11px; color: #6B778C; margin-left: 64px; margin-top: 2px;">
+            <!-- 狀態將動態顯示 -->
+          </div>
+        </div>
+
+        <!-- 客製紀錄 API -->
+        <div class="api-endpoint-item" style="margin-bottom: 0;">
+          <div style="display: flex; align-items: center; margin-bottom: 4px;">
+            <label style="font-size: 12px; color: #6B778C; font-weight: 500; min-width: 60px;">客製紀錄</label>
+            <div style="flex: 1; position: relative;">
+              <input type="text" id="apiEndpointCustom" value="/api/ha-crm/customize-record/get-customize-records" 
+                     readonly class="api-endpoint-input">
+              <button type="button" class="api-copy-btn" data-endpoint="apiEndpointCustom" title="複製端點">
+                📋
+              </button>
+            </div>
+          </div>
+          <div class="api-status" id="apiStatusCustom" style="font-size: 11px; color: #6B778C; margin-left: 64px; margin-top: 2px;">
+            <!-- 狀態將動態顯示 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 查詢輸入區 -->
+      <div style="margin-bottom: 20px;">
+        <label for="crmSearchInput" style="display: block; margin-bottom: 6px; color: #172B4D; font-weight: 500; font-size: 14px;">
+          統編或公司名稱
+        </label>
+        <div style="position: relative; display: flex; gap: 8px;">
+          <input type="text" id="crmSearchInput" placeholder="輸入統編（8位數字）或公司名稱" 
+                 style="flex: 1; padding: 8px 12px; border: 1px solid #DFE1E6; border-radius: 4px; font-size: 14px;">
+          <button type="button" id="crmSearchBtn" class="btn-primary" style="padding: 8px 16px;">
+            查詢
+          </button>
+        </div>
+        <div class="help-text" style="margin-top: 4px;">
+          提示：可以從中間公司列表中點擊統編快速填入
+        </div>
+      </div>
+
+      <!-- 查詢結果 -->
+      <div id="crmResultContainer" style="display: none;">
+        <div id="crmLoading" style="display: none; text-align: center; padding: 40px; color: #6B778C;">
+          <div style="font-size: 24px; margin-bottom: 12px;">⏳</div>
+          <div>正在查詢 CRM 資料...</div>
+        </div>
+
+        <div id="crmResultContent" style="display: none;">
+          <!-- FAE 工程師 -->
+          <div id="crmFAESection" style="margin-bottom: 20px; display: none;">
+            <h3 style="margin: 0 0 12px 0; color: #172B4D; font-size: 16px; font-weight: 600;">
+              👤 FAE 工程師
+            </h3>
+            <div id="crmFAEList" style="background: #FAFBFC; border: 1px solid #DFE1E6; border-radius: 4px; padding: 12px; font-size: 13px;">
+              <!-- FAE 工程師列表 -->
+            </div>
+          </div>
+
+          <!-- 客製維運負責 CS -->
+          <div id="crmCSSection" style="margin-bottom: 20px; display: none;">
+            <h3 style="margin: 0 0 12px 0; color: #172B4D; font-size: 16px; font-weight: 600;">
+              🛠️ 客製維運負責 CS
+            </h3>
+            <div id="crmCSInfo" style="background: #FAFBFC; border: 1px solid #DFE1E6; border-radius: 4px; padding: 12px; font-size: 13px;">
+              <!-- CS 資訊 -->
+            </div>
+          </div>
+
+          <!-- 客製程式清單 -->
+          <div id="crmProgramsSection" style="margin-bottom: 20px; display: none;">
+            <h3 style="margin: 0 0 12px 0; color: #172B4D; font-size: 16px; font-weight: 600;">
+              📋 客製程式與功能清單
+            </h3>
+            <div id="crmProgramsList" style="background: #FAFBFC; border: 1px solid #DFE1E6; border-radius: 4px; padding: 12px; max-height: 300px; overflow-y: auto; font-size: 13px;">
+              <!-- 客製程式列表 -->
+            </div>
+          </div>
+
+          <!-- 無資料提示 -->
+          <div id="crmNoData" style="display: none; text-align: center; padding: 40px; color: #6B778C;">
+            <div style="font-size: 48px; margin-bottom: 16px;">📭</div>
+            <div style="font-size: 14px; line-height: 1.5;">
+              未找到相關資料<br>
+              請確認統編或公司名稱是否正確
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 空狀態提示 -->
+      <div id="crmEmptyState" style="text-align: center; padding: 40px 20px; color: #6B778C;">
+        <div style="font-size: 48px; margin-bottom: 16px;">🔍</div>
+        <div style="font-size: 14px; line-height: 1.5;">
+          輸入統編或公司名稱<br>
+          點擊「查詢」按鈕開始查詢
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../utils/customer-field.js"></script>
+  <script src="../utils/crm-api.js"></script>
+  <script src="../utils/formatter.js"></script>
+  <script src="options.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,41 @@
+# Chrome Extension 開發檔案
+*.crx
+*.pem
+.DS_Store
+Thumbs.db
+
+# 編輯器設定
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 日誌檔案
+*.log
+
+# 臨時檔案
+tmp/
+temp/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Jupyter Notebook
+*.ipynb_checkpoints
+.ipynb_checkpoints/
+
+# 測試輸出檔案
+test_output.txt
+*.test.json
+
+# 環境變數
+.env
+.env.local

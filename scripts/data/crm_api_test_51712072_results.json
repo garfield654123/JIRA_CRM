@@ -1,0 +1,584 @@
+{
+  "test_time": "2026-01-19T15:21:00.724564",
+  "base_url": "https://promgr.pro.104dc.com/promgr",
+  "test_params": {
+    "invoices": [
+      "51712072"
+    ],
+    "product_no": 1,
+    "contact_options": [
+      1,
+      2,
+      3
+    ],
+    "api_list": [
+      "contact",
+      "customer",
+      "custom"
+    ]
+  },
+  "results": {
+    "51712072": {
+      "contact": {
+        "url": "https://promgr.pro.104dc.com/promgr/api/ha-crm/contact/get-specific-ha-contacts",
+        "method": "POST",
+        "status_code": 200,
+        "status_text": "OK",
+        "success": true,
+        "content_type": "application/json; charset=utf-8",
+        "content_length": 1178,
+        "data": [
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "contacts": [
+              {
+                "name": "黃斐嬋",
+                "email": "ritahuang@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "楊凱雰",
+                "email": "stiffanyyang@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "黃郁芸",
+                "email": "naomihuang@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "李怡萱",
+                "email": "sherrylee@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "李昀修",
+                "email": "hughlee@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "連姿羽",
+                "email": "winnielien@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "吳敏瑄",
+                "email": "christinawu@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "許筱筑",
+                "email": "kayhsu@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "王子中",
+                "email": "princewang@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "Amy Tu 杜俊萱",
+                "email": "amytu@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              },
+              {
+                "name": "游皓鈞",
+                "email": "jimyu@starlux-airlines.com",
+                "emailSecond": "",
+                "remark": ""
+              }
+            ]
+          }
+        ],
+        "wrapped": true,
+        "wrapped_level": 2,
+        "original_code": 200,
+        "metadata": {
+          "invoice": "51712072",
+          "haProductNo": 1,
+          "options": [
+            1,
+            2,
+            3
+          ]
+        },
+        "is_json": true
+      },
+      "customer": {
+        "url": "https://promgr.pro.104dc.com/promgr/api/ha-crm/customer-update/get-customer-updates",
+        "method": "POST",
+        "status_code": 200,
+        "status_text": "OK",
+        "success": true,
+        "content_type": "application/json; charset=utf-8",
+        "content_length": 620,
+        "data": [
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "versionUpdateStatus": 1,
+            "versionUpdateStatusName": "1-要版更",
+            "maExpireDate": "2026/08/30",
+            "sales": "0656 陳璧君 6108",
+            "spConsultant": null,
+            "importationConsultant": "0349 張卉婕 6128",
+            "customerServiceConsultant": null,
+            "faeContact": "2176 辜士育 6132",
+            "installationEnvironment": 1,
+            "installationEnvironmentDesc": "AP、DB分開",
+            "saContact": "2431 黃文昱 NA",
+            "updateVersionContact": "2431 黃文昱 NA",
+            "operationContact": null,
+            "formContact": null
+          }
+        ],
+        "wrapped": true,
+        "wrapped_level": 2,
+        "original_code": 200,
+        "metadata": {
+          "invoice": "51712072"
+        },
+        "is_json": true
+      },
+      "custom": {
+        "url": "https://promgr.pro.104dc.com/promgr/api/ha-crm/customize-record/get-customize-records",
+        "method": "POST",
+        "status_code": 200,
+        "status_text": "OK",
+        "success": true,
+        "content_type": "application/json; charset=utf-8",
+        "content_length": 10364,
+        "data": [
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "9 M2002 薪資報表",
+                "customizeSubClassId": "36 M2002-E 薪資袋",
+                "require": "E-mail台灣電子薪資袋",
+                "details": [
+                  {
+                    "content": "E-mail台灣電子薪資袋",
+                    "evalEngId": "-1",
+                    "date": 1534299682000,
+                    "customizeWay": "外掛",
+                    "programName": "ZZ_COMMON_Pay_Rpt.dll、eHRMS\\Plugin\\COMMON\\Salary_PDF_Mail\\*.*",
+                    "customizeDescript": "E-mail台灣電子薪資袋關閉\r\n明細畫面\r\n公司\t\r\n產品線\t\r\n客制大類\t\r\n客制小類\t\r\n客制功能\t\r\nE-mail台灣電子薪資袋\r\n客制修改方式\t\r\n元件/網頁名稱\t\r\nZZ_COMMON_Pay_Rpt.dll、eHRMS\\Plugin\\COMMON\\Salary_PDF_Mail\\*.*\r\n客制說明",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "16 P0001 Portal",
+                "customizeSubClassId": "100 P0001-O 登入",
+                "require": "PORTAL登入首頁導至個人假勤",
+                "details": [
+                  {
+                    "content": "PORTAL登入首頁導至個人假勤",
+                    "evalEngId": "-1",
+                    "date": 1534303720000,
+                    "customizeWay": "修改標準版",
+                    "programName": "Portal\\Webpage\\ehrPortal\\index\\Portalindex.asp",
+                    "customizeDescript": "PORTAL登入首頁導至個人假勤",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "1 M1001 員工資料管理",
+                "customizeSubClassId": "54 NA NA",
+                "require": "圖形資料的檔案格式新增PDF格式",
+                "details": [
+                  {
+                    "content": "圖形資料的檔案格式新增PDF格式",
+                    "evalEngId": "-1",
+                    "date": 1535697789000,
+                    "customizeWay": "修改標準版",
+                    "programName": "eHRMS/Personnel/PELPersonnelData/PersonnelData_Scan.asp",
+                    "customizeDescript": "圖形資料的檔案格式新增PDF格式",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "1 M1001 員工資料管理",
+                "customizeSubClassId": "54 NA NA",
+                "require": "自動產生工號",
+                "details": [
+                  {
+                    "content": "自動產生工號",
+                    "evalEngId": "-1",
+                    "date": 1544073521000,
+                    "customizeWay": "修改標準版",
+                    "programName": "PELPersonnelData_Import_DataMapPreview.asp,PELPersonnelData_Import_Process.asp,PersonnelData_Default_Content.asp,PersonnelData_Default_ContentAdd.asp,PersonnelData_Enter.asp",
+                    "customizeDescript": "修改【員工資料管理】於新增員工時自動產生工號",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "18 NA NA",
+                "customizeSubClassId": "54 NA NA",
+                "require": "福利補助匯入功能",
+                "details": [
+                  {
+                    "content": "福利補助匯入功能",
+                    "evalEngId": "2968 葉依靜 6153",
+                    "date": 1675911969000,
+                    "customizeWay": "外掛",
+                    "programName": "AirLine.dll;BenefitBefSelectRecordBefSelectRecord_Mainteance",
+                    "customizeDescript": "福利補助資料增加匯入功能\r\n在標準版畫面打開\\\"匯入\\\"鈕\r\n匯入之程式以ZZ.asp與外掛元件撰寫",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "6 M1006 出勤管理作業",
+                "customizeSubClassId": "54 NA NA",
+                "require": "時薪人員轉加班",
+                "details": [
+                  {
+                    "content": "時薪人員轉加班",
+                    "evalEngId": "2968 葉依靜 6153",
+                    "date": 1676424714000,
+                    "customizeWay": "修改標準版",
+                    "programName": "AirLine_AutoEngine.exe;AirLine_Personnel.dll;eHRMSPersonnelPELAttendPELAttend_CardMachinePELAttend_CardMachine_Process.asp,Attendance_CardMachine_Check_Now.asp",
+                    "customizeDescript": "1.轉入時薪員工出勤時數後，其超時出勤異常仍維持”未處理”狀態\r\n2.若時薪員工在104系統無刷卡比對資料，HR在進行時薪員工批次轉出勤時數與加班時，會依當天排班的時間轉出一筆出勤時數",
+                    "remark": "需調整設定，取消時薪人員出勤時數自動轉加班"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "14 M9001 資料介接",
+                "customizeSubClassId": "66 M9001-D WorkFlow介接",
+                "require": "在途介接",
+                "details": [
+                  {
+                    "content": "在途介接",
+                    "evalEngId": "2431 黃文昱 NA",
+                    "date": 1677206504000,
+                    "customizeWay": "外掛",
+                    "programName": "NA",
+                    "customizeDescript": "NA",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "1 M1001 員工資料管理",
+                "customizeSubClassId": "54 NA NA",
+                "require": "匯出時護照姓名拆三欄位",
+                "details": [
+                  {
+                    "content": "匯出時護照姓名拆三欄位",
+                    "evalEngId": "2968 葉依靜 6153",
+                    "date": 1687317474000,
+                    "customizeWay": "修改標準版",
+                    "programName": "AL_Personnel_PerData.dll,eHRMSPersonnelPELPersonnelDataPersonnelData_Export_Step3.asp",
+                    "customizeDescript": "匯出員工基本資料的護照姓名時，依全型逗號拆分三個欄位匯出",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "18 NA NA",
+                "customizeSubClassId": "54 NA NA",
+                "require": "個人薪結構計薪項目",
+                "details": [
+                  {
+                    "content": "個人薪結構計薪項目",
+                    "evalEngId": "2431 黃文昱 NA",
+                    "date": 1688440996000,
+                    "customizeWay": "修改標準版",
+                    "programName": "AL_Payroll_SF0110/PAYComStru_Indiviual_Default_Import_Process.asp",
+                    "customizeDescript": "個人薪結構計薪項目，若該月已經計薪，可以繼續新增、匯入。",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "1 M1001 員工資料管理",
+                "customizeSubClassId": "54 NA NA",
+                "require": "專案別匯入",
+                "details": [
+                  {
+                    "content": "專案別匯入",
+                    "evalEngId": "2968 葉依靜 6153",
+                    "date": 1698809563000,
+                    "customizeWay": "外掛",
+                    "programName": "AirLine.dll,eHRMSPluginAirLineInvestigatio_Import*.asp",
+                    "customizeDescript": "專案別匯入",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "18 NA NA",
+                "customizeSubClassId": "54 NA NA",
+                "require": "PORTAL登入頁公司下拉要依照〔文號〕做排序顯示",
+                "details": [
+                  {
+                    "content": "PORTAL登入頁公司下拉要依照〔文號〕做排序顯示",
+                    "evalEngId": "3434 丁宣與 8266",
+                    "date": 1701423614000,
+                    "customizeWay": "修改標準版",
+                    "programName": "AirLine_PortalLoginChk.dll",
+                    "customizeDescript": "AirLine_PortalLoginChk.dll\r\nLoginFOpen.asp\r\nLoginFOrginal.asp",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "3 M1003 僱用異動管理",
+                "customizeSubClassId": "54 NA NA",
+                "require": "離職提醒",
+                "details": [
+                  {
+                    "content": "離職提醒",
+                    "evalEngId": "3682 陳瑞猛 ----",
+                    "date": 1709030407000,
+                    "customizeWay": "修改標準版",
+                    "programName": "AirLine_Personnel.dll/PELQifyChg_Leave_Default.asp",
+                    "customizeDescript": "於離職作業時，若員工資料管理/契約資料/終止日期 >離職日期，則跳出提醒。",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "18 NA NA",
+                "customizeSubClassId": "54 NA NA",
+                "require": "延伸客製spZZ_AirLine_GetEmployeeLeaveStatus.sql",
+                "details": [
+                  {
+                    "content": "延伸客製spZZ_AirLine_GetEmployeeLeaveStatus.sql",
+                    "evalEngId": "3434 丁宣與 8266",
+                    "date": 1709191629000,
+                    "customizeWay": "其他",
+                    "programName": "NA",
+                    "customizeDescript": "延伸客製spZZ_AirLine_GetEmployeeLeaveStatus.sql新增可休起迄日期兩個欄位",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "1 M1001 員工資料管理",
+                "customizeSubClassId": "54 NA NA",
+                "require": "員編取號修改ID,email不可重覆",
+                "details": [
+                  {
+                    "content": "員編取號修改ID,email不可重覆",
+                    "evalEngId": "2968 葉依靜 6153",
+                    "date": 1716187648000,
+                    "customizeWay": "修改標準版",
+                    "programName": "AirLine_Personnel.dll,AL_Personnel_PerData.dll",
+                    "customizeDescript": "1.員編取號規則改以到職日為基準\r\n2.員工身分證號與email依規則判斷不可重覆",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "18 NA NA",
+                "customizeSubClassId": "54 NA NA",
+                "require": "舊員工資料匯入(外掛)",
+                "details": [
+                  {
+                    "content": "舊員工資料匯入(外掛)",
+                    "evalEngId": "2968 葉依靜 6153",
+                    "date": 1724654342000,
+                    "customizeWay": "外掛",
+                    "programName": "AirLine.dll;AirLine\\EmpData_Import\\*.asp",
+                    "customizeDescript": "新增外掛功能\r\n員工資料匯入\r\n\r\n主要針對非中華民國員工,需先隨便輸入一大批新員工與假資料以取得員編\r\n後續再以外掛匯入的方式,將假資料更正",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "18 NA NA",
+                "customizeSubClassId": "54 NA NA",
+                "require": "舊員工資料匯入(標準版)",
+                "details": [
+                  {
+                    "content": "舊員工資料匯入(標準版)",
+                    "evalEngId": "2968 葉依靜 6153",
+                    "date": 1724654450000,
+                    "customizeWay": "修改標準版",
+                    "programName": "AL_Personnel_PerData.dll",
+                    "customizeDescript": "新員工匯入時,如國籍不為000\r\n則護照號碼與居留證號不卡重覆\r\n以利先匯入大量新員工假資料,以得到新員工之員編",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "mdmKey": "1710000001377186",
+            "companyName": "星宇航空股份有限公司",
+            "productCodeId": 1,
+            "productCodeName": "eHRMS",
+            "requests": [
+              {
+                "customizeClassId": "18 NA NA",
+                "customizeSubClassId": "54 NA NA",
+                "require": "員工眷屬身分證不可與員工本人相同",
+                "details": [
+                  {
+                    "content": "員工眷屬身分證不可與員工本人相同",
+                    "evalEngId": "3434 丁宣與 8266",
+                    "date": 1733887953000,
+                    "customizeWay": "其他",
+                    "programName": "NA",
+                    "customizeDescript": "NA",
+                    "remark": ""
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "wrapped": true,
+        "wrapped_level": 2,
+        "original_code": 200,
+        "metadata": {
+          "invoice": "51712072"
+        },
+        "is_json": true
+      }
+    }
+  }
+}

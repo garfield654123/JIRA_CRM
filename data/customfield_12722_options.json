@@ -1,0 +1,53 @@
+{
+  "fieldId": "customfield_12722",
+  "fieldName": "客戶名稱",
+  "lastUpdated": "2026-01-19 10:10:46",
+  "totalOptions": 9,
+  "options": [
+    {
+      "value": "80161908 廣穎電通股份有限公司",
+      "id": "42264",
+      "self": "https://104corp.atlassian.net/rest/api/3/customFieldOption/42264"
+    },
+    {
+      "value": "04123790 財團法人天主教會台北教區",
+      "id": "37153",
+      "self": "https://104corp.atlassian.net/rest/api/3/customFieldOption/37153"
+    },
+    {
+      "value": "00000000 標準產品",
+      "id": "11737",
+      "self": "https://104corp.atlassian.net/rest/api/3/customFieldOption/11737"
+    },
+    {
+      "value": "70446624 遠足文化事業股份有限公司",
+      "id": "42560",
+      "self": "https://104corp.atlassian.net/rest/api/3/customFieldOption/42560"
+    },
+    {
+      "value": "53161763 宇辰系統科技股份有限公司",
+      "id": "42275",
+      "self": "https://104corp.atlassian.net/rest/api/3/customFieldOption/42275"
+    },
+    {
+      "value": "36115929 宏益玻璃科技股份有限公司",
+      "id": "33960",
+      "self": "https://104corp.atlassian.net/rest/api/3/customFieldOption/33960"
+    },
+    {
+      "value": "24624152 光程研創股份有限公司",
+      "id": "41250",
+      "self": "https://104corp.atlassian.net/rest/api/3/customFieldOption/41250"
+    },
+    {
+      "value": "97025978 綠界科技股份有限公司",
+      "id": "12244",
+      "self": "https://104corp.atlassian.net/rest/api/3/customFieldOption/12244"
+    },
+    {
+      "value": "25063115 領導力企業管理顧問有限公司",
+      "id": "42268",
+      "self": "https://104corp.atlassian.net/rest/api/3/customFieldOption/42268"
+    }
+  ]
+}

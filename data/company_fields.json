@@ -1,0 +1,116 @@
+{
+  "timestamp": "2026-01-19 09:52:49",
+  "domain": "104corp.atlassian.net",
+  "totalFieldsFound": 9,
+  "fields": [
+    {
+      "id": "customfield_11203",
+      "name": "研究單位",
+      "type": "user",
+      "customType": "com.atlassian.jira.plugin.system.customfieldtypes:userpicker",
+      "matchedKeywords": [
+        "單位"
+      ],
+      "isSelectList": false,
+      "options": [],
+      "optionCount": 0
+    },
+    {
+      "id": "customfield_14705",
+      "name": "Organizations",
+      "type": "array",
+      "customType": "com.atlassian.servicedesk:sd-customer-organizations",
+      "matchedKeywords": [
+        "organization",
+        "org"
+      ],
+      "isSelectList": false,
+      "options": [],
+      "optionCount": 0
+    },
+    {
+      "id": "customfield_12722",
+      "name": "客戶名稱",
+      "type": "option",
+      "customType": "com.atlassian.jira.plugin.system.customfieldtypes:select",
+      "matchedKeywords": [
+        "客戶"
+      ],
+      "isSelectList": true,
+      "options": [],
+      "optionCount": 0
+    },
+    {
+      "id": "customfield_12715",
+      "name": "客戶名稱 (輸入框)",
+      "type": "string",
+      "customType": "com.atlassian.jira.plugin.system.customfieldtypes:textfield",
+      "matchedKeywords": [
+        "客戶"
+      ],
+      "isSelectList": false,
+      "options": [],
+      "optionCount": 0
+    },
+    {
+      "id": "customfield_11965",
+      "name": "跨單位需求",
+      "type": "array",
+      "customType": "com.atlassian.jira.plugin.system.customfieldtypes:multicheckboxes",
+      "matchedKeywords": [
+        "單位"
+      ],
+      "isSelectList": false,
+      "options": [],
+      "optionCount": 0
+    },
+    {
+      "id": "customfield_16970",
+      "name": "執行前，與產品單位確認隨時可執行",
+      "type": "option",
+      "customType": "com.atlassian.jira.plugin.system.customfieldtypes:radiobuttons",
+      "matchedKeywords": [
+        "單位"
+      ],
+      "isSelectList": true,
+      "options": [],
+      "optionCount": 0
+    },
+    {
+      "id": "customfield_11101",
+      "name": "回報單位 / 產品",
+      "type": "option",
+      "customType": "com.atlassian.jira.plugin.system.customfieldtypes:select",
+      "matchedKeywords": [
+        "單位"
+      ],
+      "isSelectList": true,
+      "options": [],
+      "optionCount": 0
+    },
+    {
+      "id": "customfield_14838",
+      "name": "執行單位確認資訊",
+      "type": "string",
+      "customType": "com.atlassian.jira.plugin.system.customfieldtypes:textarea",
+      "matchedKeywords": [
+        "單位"
+      ],
+      "isSelectList": false,
+      "options": [],
+      "optionCount": 0
+    },
+    {
+      "id": "customfield_13247",
+      "name": "客戶安裝時間",
+      "type": "date",
+      "customType": "com.atlassian.jira.plugin.system.customfieldtypes:datepicker",
+      "matchedKeywords": [
+        "客戶"
+      ],
+      "isSelectList": false,
+      "options": [],
+      "optionCount": 0
+    }
+  ]
+}

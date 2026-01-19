@@ -1,0 +1,99 @@
+/* Jira CRM 擴充按鈕樣式 - 圓形圖示按鈕 */
+.jira-crm-btn-container {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 4px;
+}
+
+.jira-crm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin-left: 10px; /* 與 copy link 按鈕的間距，避免誤點 */
+  background-color: #FFFFFF;
+  border: 1px solid #E0E0E0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.jira-crm-btn:hover:not(:disabled) {
+  background-color: #F5F5F5;
+  transform: scale(1.1);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+  border-color: #D0D0D0;
+}
+
+.jira-crm-btn:active:not(:disabled) {
+  transform: scale(0.95);
+  /* 移除底色變化，改用轉圈圈動畫 */
+}
+
+.jira-crm-btn:disabled {
+  background-color: #F5F5F5;
+  cursor: not-allowed;
+  opacity: 0.6;
+  transform: none;
+}
+
+.jira-crm-btn .btn-icon-img {
+  width: 24px;
+  height: 24px;
+  display: block;
+  object-fit: contain;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+  pointer-events: none; /* 避免圖示阻擋點擊 */
+}
+
+/* 確保按鈕在各種容器中都能正確顯示 */
+.jira-crm-btn:first-child {
+  margin-left: 0; /* 如果是第一個元素，不需要左邊距 */
+}
+
+/* 載入動畫 */
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 確保動畫不會影響按鈕本身 */
+.jira-crm-btn .btn-icon-img {
+  transform-origin: center center;
+  will-change: transform;
+}
+
+/* 固定位置的按鈕容器 */
+.jira-crm-btn-container[style*="position: fixed"] {
+  background: white;
+  padding: 8px;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+/* Modal 標題列中的按鈕樣式 */
+[role="dialog"] .jira-crm-btn,
+[data-testid*="issue-view"] .jira-crm-btn,
+[data-testid*="issue.views"] .jira-crm-btn {
+  margin-left: 8px;
+  margin-right: 0;
+}
+
+/* 確保按鈕在 modal 標題列中可見 */
+[role="dialog"] header .jira-crm-btn,
+[data-testid*="issue-header"] .jira-crm-btn,
+[data-testid*="header"] .jira-crm-btn {
+  z-index: 1000;
+  position: relative;
+}
