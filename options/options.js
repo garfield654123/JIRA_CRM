@@ -7,6 +7,7 @@
   const jiraDomainInput = document.getElementById('jiraDomain');
   const jiraEmailInput = document.getElementById('jiraEmail');
   const jiraApiTokenInput = document.getElementById('jiraApiToken');
+  const proxyServerUrlInput = document.getElementById('proxyServerUrl');
   const companyFieldIdInput = document.getElementById('companyFieldId');
   const testConnectionBtn = document.getElementById('testConnection');
   const resetBtn = document.getElementById('resetSettings');
@@ -69,6 +70,7 @@
         'jiraDomain',
         'jiraEmail',
         'jiraApiToken',
+        'proxyServerUrl',
         'companyFieldId',
         'customerFieldId',
         'issueKey'
@@ -83,8 +85,14 @@
       if (settings.jiraApiToken) {
         jiraApiTokenInput.value = settings.jiraApiToken;
       }
+      if (settings.proxyServerUrl) {
+        proxyServerUrlInput.value = settings.proxyServerUrl;
+      }
       if (settings.companyFieldId) {
         companyFieldIdInput.value = settings.companyFieldId;
+      } else {
+        // 預設值為 customfield_12722
+        companyFieldIdInput.value = 'customfield_12722';
       }
       if (settings.customerFieldId) {
         customerFieldIdInput.value = settings.customerFieldId;
@@ -126,7 +134,8 @@
     const jiraDomain = jiraDomainInput.value.trim();
     const jiraEmail = jiraEmailInput.value.trim();
     const jiraApiToken = jiraApiTokenInput.value.trim();
-    const companyFieldId = companyFieldIdInput.value.trim();
+    const proxyServerUrl = proxyServerUrlInput.value.trim();
+    const companyFieldId = companyFieldIdInput.value.trim() || 'customfield_12722';
     const customerFieldId = customerFieldIdInput.value.trim();
     const issueKey = issueKeyInput.value.trim();
 
@@ -140,7 +149,8 @@
         jiraDomain,
         jiraEmail,
         jiraApiToken,
-        companyFieldId: companyFieldId || null,
+        proxyServerUrl: proxyServerUrl || null,
+        companyFieldId: companyFieldId || 'customfield_12722',
         customerFieldId: customerFieldId || null,
         issueKey: issueKey || null
       });
@@ -585,66 +595,137 @@
     clearAPIStatus();
 
     try {
-      const crmAPI = new CRMAPI();
+      // 檢查是否設定代理伺服器 URL
+      const result = await chrome.storage.sync.get(['proxyServerUrl']);
+      const proxyServerUrl = result.proxyServerUrl;
+      
+      if (!proxyServerUrl) {
+        crmLoading.style.display = 'none';
+        crmResultContent.style.display = 'block';
+        crmNoData.style.display = 'block';
+        crmNoData.innerHTML = `
+          <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
+          <div style="font-size: 14px; line-height: 1.5;">
+            請先在設定中設定代理伺服器 URL<br>
+            <span style="font-size: 12px; color: #6B778C;">例如：http://localhost:5000</span>
+          </div>
+        `;
+        crmSearchBtn.disabled = false;
+        crmSearchBtn.textContent = '查詢';
+        return;
+      }
+
       const formatter = new CommentFormatter();
 
       // 準備查詢參數
+      // 注意：所有 API 都需要統編（invoice），如果輸入的是公司名稱，無法查詢
       const companyNameParam = isTaxId ? null : trimmedValue;
       const taxIdParam = isTaxId ? trimmedValue : null;
+      
+      // 如果沒有統編，提示使用者
+      if (!taxIdParam) {
+        crmLoading.style.display = 'none';
+        crmResultContent.style.display = 'block';
+        crmNoData.style.display = 'block';
+        crmNoData.innerHTML = `
+          <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
+          <div style="font-size: 14px; line-height: 1.5;">
+            請輸入統編（8位數字）進行查詢<br>
+            目前輸入：${trimmedValue}<br>
+            <span style="font-size: 12px; color: #6B778C;">提示：可以從中間公司列表中點擊統編快速填入</span>
+          </div>
+        `;
+        crmSearchBtn.disabled = false;
+        crmSearchBtn.textContent = '查詢';
+        return;
+      }
 
-      // 分別呼叫三個 API 並追蹤狀態
+      // 分別呼叫三個 API 並追蹤狀態（透過 background script）
       const apiResults = {
         contacts: { status: 'pending', data: null, error: null },
         customerInfo: { status: 'pending', data: null, error: null },
         customRecords: { status: 'pending', data: null, error: null }
       };
 
-      // 查詢聯絡人 API
+      // 查詢聯絡人 API（透過 background script）
       updateAPIStatus('contact', 'pending', '查詢中...');
       try {
-        const contacts = await crmAPI.getContacts(companyNameParam, taxIdParam);
-        if (contacts !== null) {
-          apiResults.contacts = { status: 'success', data: contacts, error: null };
+        const contactsResponse = await chrome.runtime.sendMessage({
+          action: 'callCRMAPI',
+          data: {
+            method: 'getContacts',
+            companyName: companyNameParam,
+            taxId: taxIdParam
+          }
+        });
+        
+        if (contactsResponse && contactsResponse.success) {
+          apiResults.contacts = { status: 'success', data: contactsResponse.data, error: null };
           updateAPIStatus('contact', 'success', '✅ 成功');
         } else {
-          apiResults.contacts = { status: 'error', data: null, error: '無回應' };
-          updateAPIStatus('contact', 'error', '❌ 失敗：無回應');
+          const errorMsg = contactsResponse?.error || '無回應或無統編';
+          apiResults.contacts = { status: 'error', data: null, error: errorMsg };
+          updateAPIStatus('contact', 'error', `❌ 失敗：${errorMsg.substring(0, 50)}`);
         }
       } catch (error) {
-        apiResults.contacts = { status: 'error', data: null, error: error.message };
-        updateAPIStatus('contact', 'error', `❌ 失敗：${error.message.substring(0, 30)}...`);
+        const errorMsg = error.message || String(error);
+        apiResults.contacts = { status: 'error', data: null, error: errorMsg };
+        updateAPIStatus('contact', 'error', `❌ 失敗：${errorMsg.substring(0, 50)}`);
+        console.error('聯絡人 API 錯誤:', error);
       }
 
-      // 查詢版更客戶 API
+      // 查詢版更客戶 API（透過 background script）
       updateAPIStatus('customer', 'pending', '查詢中...');
       try {
-        const customerInfo = await crmAPI.getCustomerInfo(companyNameParam, taxIdParam);
-        if (customerInfo !== null) {
-          apiResults.customerInfo = { status: 'success', data: customerInfo, error: null };
+        const customerInfoResponse = await chrome.runtime.sendMessage({
+          action: 'callCRMAPI',
+          data: {
+            method: 'getCustomerInfo',
+            companyName: companyNameParam,
+            taxId: taxIdParam
+          }
+        });
+        
+        if (customerInfoResponse && customerInfoResponse.success) {
+          apiResults.customerInfo = { status: 'success', data: customerInfoResponse.data, error: null };
           updateAPIStatus('customer', 'success', '✅ 成功');
         } else {
-          apiResults.customerInfo = { status: 'error', data: null, error: '無回應' };
-          updateAPIStatus('customer', 'error', '❌ 失敗：無回應');
+          const errorMsg = customerInfoResponse?.error || '無回應或無統編';
+          apiResults.customerInfo = { status: 'error', data: null, error: errorMsg };
+          updateAPIStatus('customer', 'error', `❌ 失敗：${errorMsg.substring(0, 50)}`);
         }
       } catch (error) {
-        apiResults.customerInfo = { status: 'error', data: null, error: error.message };
-        updateAPIStatus('customer', 'error', `❌ 失敗：${error.message.substring(0, 30)}...`);
+        const errorMsg = error.message || String(error);
+        apiResults.customerInfo = { status: 'error', data: null, error: errorMsg };
+        updateAPIStatus('customer', 'error', `❌ 失敗：${errorMsg.substring(0, 50)}`);
+        console.error('版更客戶 API 錯誤:', error);
       }
 
-      // 查詢客製紀錄 API
+      // 查詢客製紀錄 API（透過 background script）
       updateAPIStatus('custom', 'pending', '查詢中...');
       try {
-        const customRecords = await crmAPI.getCustomRecords(companyNameParam, taxIdParam);
-        if (customRecords !== null) {
-          apiResults.customRecords = { status: 'success', data: customRecords, error: null };
+        const customRecordsResponse = await chrome.runtime.sendMessage({
+          action: 'callCRMAPI',
+          data: {
+            method: 'getCustomRecords',
+            companyName: companyNameParam,
+            taxId: taxIdParam
+          }
+        });
+        
+        if (customRecordsResponse && customRecordsResponse.success) {
+          apiResults.customRecords = { status: 'success', data: customRecordsResponse.data, error: null };
           updateAPIStatus('custom', 'success', '✅ 成功');
         } else {
-          apiResults.customRecords = { status: 'error', data: null, error: '無回應' };
-          updateAPIStatus('custom', 'error', '❌ 失敗：無回應');
+          const errorMsg = customRecordsResponse?.error || '無回應或無統編';
+          apiResults.customRecords = { status: 'error', data: null, error: errorMsg };
+          updateAPIStatus('custom', 'error', `❌ 失敗：${errorMsg.substring(0, 50)}`);
         }
       } catch (error) {
-        apiResults.customRecords = { status: 'error', data: null, error: error.message };
-        updateAPIStatus('custom', 'error', `❌ 失敗：${error.message.substring(0, 30)}...`);
+        const errorMsg = error.message || String(error);
+        apiResults.customRecords = { status: 'error', data: null, error: errorMsg };
+        updateAPIStatus('custom', 'error', `❌ 失敗：${errorMsg.substring(0, 50)}`);
+        console.error('客製紀錄 API 錯誤:', error);
       }
 
       // 組合查詢結果
@@ -831,29 +912,50 @@
       crmFAESection.style.display = 'none';
     }
 
-    // 顯示 CS 資訊
+    // 顯示所有人員資訊（從版更客戶 API）
     if (customerInfo) {
-      const csInfo = formatter.extractCSInfo(customerInfo);
-      if (csInfo) {
-        crmCSInfo.innerHTML = '';
-        if (csInfo.name) {
-          const nameDiv = document.createElement('div');
-          nameDiv.style.padding = '4px 0';
-          nameDiv.innerHTML = `<strong>負責人</strong>: ${csInfo.name}`;
-          crmCSInfo.appendChild(nameDiv);
-        }
-        if (csInfo.email) {
-          const emailDiv = document.createElement('div');
-          emailDiv.style.padding = '4px 0';
-          emailDiv.innerHTML = `<strong>Email</strong>: ${csInfo.email}`;
-          crmCSInfo.appendChild(emailDiv);
-        }
-        if (csInfo.phone) {
-          const phoneDiv = document.createElement('div');
-          phoneDiv.style.padding = '4px 0';
-          phoneDiv.innerHTML = `<strong>電話</strong>: ${csInfo.phone}`;
-          crmCSInfo.appendChild(phoneDiv);
-        }
+      const staffInfo = formatter.extractStaffInfo(customerInfo);
+      crmCSInfo.innerHTML = '';
+      
+      let hasAnyInfo = false;
+      
+      // FAE 窗口
+      if (staffInfo.fae) {
+        const faeDiv = document.createElement('div');
+        faeDiv.style.padding = '4px 0';
+        faeDiv.innerHTML = `<strong>👤 FAE 窗口</strong>: ${staffInfo.fae.name}${staffInfo.fae.phone ? ` (分機: ${staffInfo.fae.phone})` : ''}`;
+        crmCSInfo.appendChild(faeDiv);
+        hasAnyInfo = true;
+      }
+      
+      // 客製窗口（SA）
+      if (staffInfo.sa) {
+        const saDiv = document.createElement('div');
+        saDiv.style.padding = '4px 0';
+        saDiv.innerHTML = `<strong>🛠️ 客製窗口 (SA)</strong>: ${staffInfo.sa.name}${staffInfo.sa.phone ? ` (分機: ${staffInfo.sa.phone})` : ''}`;
+        crmCSInfo.appendChild(saDiv);
+        hasAnyInfo = true;
+      }
+      
+      // 客製維運窗口
+      if (staffInfo.operation) {
+        const opDiv = document.createElement('div');
+        opDiv.style.padding = '4px 0';
+        opDiv.innerHTML = `<strong>🔧 客製維運窗口</strong>: ${staffInfo.operation.name}${staffInfo.operation.phone ? ` (分機: ${staffInfo.operation.phone})` : ''}`;
+        crmCSInfo.appendChild(opDiv);
+        hasAnyInfo = true;
+      }
+      
+      // 客服顧問
+      if (staffInfo.customerService) {
+        const csDiv = document.createElement('div');
+        csDiv.style.padding = '4px 0';
+        csDiv.innerHTML = `<strong>📞 客服顧問</strong>: ${staffInfo.customerService.name}${staffInfo.customerService.phone ? ` (分機: ${staffInfo.customerService.phone})` : ''}`;
+        crmCSInfo.appendChild(csDiv);
+        hasAnyInfo = true;
+      }
+      
+      if (hasAnyInfo) {
         crmCSSection.style.display = 'block';
       } else {
         crmCSSection.style.display = 'none';
@@ -872,10 +974,33 @@
           item.style.padding = '12px 0';
           item.style.borderBottom = index < programs.length - 1 ? '1px solid #DFE1E6' : 'none';
           let html = `<div style="font-weight: 600; margin-bottom: 4px;">${index + 1}. ${program.functionName || '未命名功能'}</div>`;
-          if (program.fileName) html += `<div style="color: #6B778C; font-size: 12px;">檔案: <code>${program.fileName}</code></div>`;
-          if (program.description) html += `<div style="color: #6B778C; margin-top: 4px;">${program.description}</div>`;
-          if (program.version) html += `<div style="color: #6B778C; font-size: 12px;">版本: ${program.version}</div>`;
-          if (program.updateDate) html += `<div style="color: #6B778C; font-size: 12px;">更新日期: ${program.updateDate}</div>`;
+          
+          // 顯示客製分類資訊
+          if (program.customizeClass) {
+            html += `<div style="color: #6B778C; font-size: 12px;">客製大類: ${program.customizeClass}</div>`;
+          }
+          if (program.customizeSubClass) {
+            html += `<div style="color: #6B778C; font-size: 12px;">客製小類: ${program.customizeSubClass}</div>`;
+          }
+          
+          if (program.fileName) {
+            html += `<div style="color: #6B778C; font-size: 12px;">檔案: <code>${program.fileName}</code></div>`;
+          }
+          if (program.description) {
+            html += `<div style="color: #6B778C; margin-top: 4px;">${program.description}</div>`;
+          }
+          if (program.engineer) {
+            html += `<div style="color: #172B4D; font-size: 12px; font-weight: 500; margin-top: 4px;">👤 施作人員: ${program.engineer}</div>`;
+          }
+          if (program.version) {
+            html += `<div style="color: #6B778C; font-size: 12px;">客製方式: ${program.version}</div>`;
+          }
+          if (program.updateDate) {
+            html += `<div style="color: #6B778C; font-size: 12px;">施作日期: ${program.updateDate}</div>`;
+          }
+          if (program.remark) {
+            html += `<div style="color: #6B778C; font-size: 12px; font-style: italic; margin-top: 4px;">備註: ${program.remark}</div>`;
+          }
           item.innerHTML = html;
           crmProgramsList.appendChild(item);
         });
@@ -890,7 +1015,7 @@
 
   // === CRM API 測試功能 ===
 
-  // 測試 CRM API 連線
+  // 測試 CRM API 連線（透過代理伺服器）
   async function testCRMAPI() {
     if (!crmTestApiBtn || !crmApiStatus) return;
 
@@ -900,31 +1025,33 @@
     crmApiStatus.style.color = '#6B778C';
 
     try {
-      const crmAPI = new CRMAPI();
-      const baseUrl = crmAPI.baseUrl;
+      // 檢查是否設定代理伺服器 URL
+      const result = await chrome.storage.sync.get(['proxyServerUrl']);
+      const proxyServerUrl = result.proxyServerUrl;
+      
+      if (!proxyServerUrl) {
+        crmApiStatus.textContent = '❌ 請先設定代理伺服器 URL';
+        crmApiStatus.style.color = '#DE350B';
+        return;
+      }
 
-      // 測試 1: 檢查基本連線（測試 base URL）
-      console.log('[CRM API 測試] 測試基本連線:', baseUrl);
+      console.log('[CRM API 測試] 使用代理伺服器:', proxyServerUrl);
       
-      // 測試 2: 嘗試查詢一個簡單的端點（使用測試參數）
-      // 注意：這裡使用一個可能不存在的查詢，主要是測試 API 是否可達
-      const testParams = { company: '測試公司', taxId: '00000000' };
-      
-      // 測試三個端點（使用 POST 方法和正確的端點）
+      // 測試三個端點（透過代理伺服器）
       const endpoints = [
         { 
           name: '聯絡人', 
-          endpoint: '/api/ha-crm/contact/get-specific-ha-contacts',
-          body: { invoice: '51712072', haProductNo: 1, options: [1, 2, 3] }
+          endpoint: '/promgr/api/ha-crm/contact/get-specific-ha-contacts',
+          body: { invoice: '51712072', haProductNo: 1, options: [1] }
         },
         { 
           name: '版更客戶', 
-          endpoint: '/api/ha-crm/customer-update/get-customer-updates',
+          endpoint: '/promgr/api/ha-crm/customer-update/get-customer-updates',
           body: { invoice: '51712072' }
         },
         { 
           name: '客製紀錄', 
-          endpoint: '/api/ha-crm/customize-record/get-customize-records',
+          endpoint: '/promgr/api/ha-crm/customize-record/get-customize-records',
           body: { invoice: '51712072' }
         }
       ];
@@ -932,54 +1059,63 @@
       const results = [];
       for (const ep of endpoints) {
         try {
-          const url = `${baseUrl}${ep.endpoint}`;
-          console.log(`[CRM API 測試] 測試端點: ${ep.name}`, url);
+          console.log(`[CRM API 測試] 測試端點: ${ep.name}`, ep.endpoint);
+          console.log(`[CRM API 測試] ${ep.name} 請求 Body:`, JSON.stringify(ep.body, null, 2));
           
-          const response = await fetch(url, {
-            method: 'POST',
-            headers: {
-              'Accept': 'application/json',
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(ep.body)
-          });
-
-          let responseData = null;
-          let isJson = false;
-          try {
-            const contentType = response.headers.get('content-type');
-            if (contentType && contentType.includes('application/json')) {
-              responseData = await response.json();
-              isJson = true;
-            } else {
-              const text = await response.text();
-              responseData = { text: text.substring(0, 100) };
+          // 透過 background script 呼叫 API（可以存取 cookie）
+          const response = await chrome.runtime.sendMessage({
+            action: 'testCRMAPI',
+            data: {
+              endpoint: ep.endpoint,
+              body: ep.body
             }
-          } catch (e) {
-            // 忽略 JSON 解析錯誤
-          }
-
-          results.push({
-            name: ep.name,
-            status: response.status,
-            ok: response.ok,
-            statusText: response.statusText,
-            isJson: isJson,
-            hasData: isJson && responseData && (
-              (Array.isArray(responseData) && responseData.length > 0) ||
-              (typeof responseData === 'object' && responseData.data && (
-                (Array.isArray(responseData.data) && responseData.data.length > 0) ||
-                (typeof responseData.data === 'object' && Object.keys(responseData.data).length > 0)
-              ))
-            )
           });
 
-          console.log(`[CRM API 測試] ${ep.name} 回應:`, response.status, response.statusText, isJson ? '(JSON)' : '(非JSON)');
+          if (response && response.success) {
+            const responseData = response.data;
+            const isJson = true; // background script 已經解析為 JSON
+            
+            // 檢查是否有資料
+            const hasData = responseData && (
+              (Array.isArray(responseData) && responseData.length > 0) ||
+              (typeof responseData === 'object' && Object.keys(responseData).length > 0)
+            );
+            
+            results.push({
+              name: ep.name,
+              status: response.status || 200,
+              ok: true,
+              statusText: response.statusText || 'OK',
+              isJson: isJson,
+              hasData: hasData
+            });
+            
+            console.log(`[CRM API 測試] ${ep.name} 回應: ${response.status || 200} ${response.statusText || 'OK'} (JSON)`);
+            if (hasData) {
+              console.log(`[CRM API 測試] ${ep.name} 資料筆數:`, Array.isArray(responseData) ? responseData.length : '物件');
+            }
+          } else {
+            const errorMsg = response?.error || '未知錯誤';
+            const status = response?.status || 400;
+            const statusText = response?.statusText || 'Bad Request';
+            
+            results.push({
+              name: ep.name,
+              status: status,
+              ok: false,
+              statusText: statusText,
+              isJson: false,
+              error: errorMsg
+            });
+            
+            console.error(`[CRM API 測試] ${ep.name} 錯誤:`, errorMsg);
+            console.error(`[CRM API 測試] ${ep.name} 狀態:`, status, statusText);
+          }
         } catch (error) {
           console.error(`[CRM API 測試] ${ep.name} 錯誤:`, error);
           results.push({
             name: ep.name,
-            error: error.message
+            error: error.message || String(error)
           });
         }
       }

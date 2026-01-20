@@ -11,6 +11,46 @@
     console.error('%c[Jira CRM ERROR]', 'background: #DE350B; color: white; padding: 2px 6px; border-radius: 3px; font-weight: bold;', ...args);
   };
 
+  // 安全地取得擴充資源 URL（處理 Dashboard 模式下的 iframe 環境）
+  function getExtensionURL(path) {
+    try {
+      // 優先使用當前視窗的 chrome.runtime
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
+        return chrome.runtime.getURL(path);
+      }
+      
+      // 如果在 iframe 中，嘗試從父視窗取得（Dashboard 模式）
+      if (window.parent && window.parent !== window) {
+        try {
+          if (window.parent.chrome && window.parent.chrome.runtime && window.parent.chrome.runtime.getURL) {
+            return window.parent.chrome.runtime.getURL(path);
+          }
+        } catch (e) {
+          log('無法從父視窗取得 chrome.runtime（跨域限制）:', e);
+        }
+      }
+      
+      // 嘗試從 top 視窗取得
+      if (window.top && window.top !== window) {
+        try {
+          if (window.top.chrome && window.top.chrome.runtime && window.top.chrome.runtime.getURL) {
+            return window.top.chrome.runtime.getURL(path);
+          }
+        } catch (e) {
+          log('無法從 top 視窗取得 chrome.runtime（跨域限制）:', e);
+        }
+      }
+      
+      // 如果都無法取得，使用備用方案（返回原始路徑，可能無法正常顯示）
+      log('⚠️ 無法取得 chrome.runtime，使用備用路徑:', path);
+      return path;
+    } catch (err) {
+      error('取得擴充資源 URL 時發生錯誤:', err);
+      // 返回原始路徑作為備用
+      return path;
+    }
+  }
+
   // 檢查是否為 Issue 頁面
   function isIssuePage() {
     // Jira 有多種 URL 格式：
@@ -18,9 +58,17 @@
     // 2. /jira/software/.../selectedIssue=ISSUE-KEY (新版格式/Dashboard)
     // 3. URL 參數中包含 selectedIssue
     // 4. Dashboard modal/側邊欄開啟的 Issue
-    const pathname = window.location.pathname;
-    const search = window.location.search;
-    const hash = window.location.hash;
+    let pathname = '';
+    let search = '';
+    let hash = '';
+    try {
+      pathname = window.location?.pathname || '';
+      search = window.location?.search || '';
+      hash = window.location?.hash || '';
+    } catch (err) {
+      log('取得 URL 資訊時發生錯誤（已忽略）:', err);
+      return false; // 如果無法取得 URL 資訊，預設為非 Issue 頁面
+    }
     
     // 檢查 URL 格式（包含 Dashboard 頁面）
     const isUrlMatch = pathname.includes('/browse/') || 
@@ -80,23 +128,34 @@
 
   // 取得 Issue Key
   function getIssueKey() {
-    // 方法 1: 從 URL pathname 取得 (傳統格式)
-    let urlMatch = window.location.pathname.match(/\/browse\/([A-Z]+-\d+)/);
-    if (urlMatch) {
-      return urlMatch[1];
-    }
-    
-    // 方法 2: 從 URL 參數取得 (新版格式/Dashboard)
-    const searchParams = new URLSearchParams(window.location.search);
-    const selectedIssue = searchParams.get('selectedIssue');
-    if (selectedIssue) {
-      return selectedIssue;
-    }
-    
-    // 方法 3: 從 hash 取得
-    const hashMatch = window.location.hash.match(/selectedIssue=([A-Z]+-\d+)/);
-    if (hashMatch) {
-      return hashMatch[1];
+    try {
+      // 方法 1: 從 URL pathname 取得 (傳統格式)
+      if (window.location?.pathname) {
+        let urlMatch = window.location.pathname.match(/\/browse\/([A-Z]+-\d+)/);
+        if (urlMatch) {
+          return urlMatch[1];
+        }
+      }
+      
+      // 方法 2: 從 URL 參數取得 (新版格式/Dashboard)
+      if (window.location?.search) {
+        const searchParams = new URLSearchParams(window.location.search);
+        const selectedIssue = searchParams.get('selectedIssue');
+        if (selectedIssue) {
+          return selectedIssue;
+        }
+      }
+      
+      // 方法 3: 從 hash 取得
+      if (window.location?.hash) {
+        const hashMatch = window.location.hash.match(/selectedIssue=([A-Z]+-\d+)/);
+        if (hashMatch) {
+          return hashMatch[1];
+        }
+      }
+    } catch (err) {
+      log('取得 Issue Key 時發生錯誤（已忽略）:', err);
+      // 繼續執行其他方法
     }
     
     // 方法 4: 從 Dashboard modal/側邊欄中取得
@@ -139,6 +198,232 @@
       }
     }
     return null;
+  }
+
+  // 取得 customfield_12722 欄位值
+  async function getCustomField12722() {
+    const fieldId = 'customfield_12722';
+    
+    // 過濾 label 文字的函數
+    function filterLabelText(text) {
+      if (!text) return null;
+      
+      // 移除常見的 label 文字前綴
+      const labelPatterns = [
+        /^客戶名稱\s*/,
+        /^客戶\s*/,
+        /^Customer\s*/i,
+        /^Company\s*/i
+      ];
+      
+      let filtered = text.trim();
+      for (const pattern of labelPatterns) {
+        filtered = filtered.replace(pattern, '');
+      }
+      
+      return filtered.trim() || null;
+    }
+    
+    // 提取純值部分（如果包含 label）
+    function extractPureValue(text) {
+      if (!text) return null;
+      
+      // 如果包含 "客戶名稱" 等 label，嘗試提取後面的值
+      // 例如："客戶名稱24862506 臺灣飛機維修" -> "24862506 臺灣飛機維修"
+      const match = text.match(/(?:客戶名稱|客戶|Customer|Company)[\s:：]*(\d{8}\s+.+)$/i);
+      if (match) {
+        return match[1].trim();
+      }
+      
+      // 如果開頭是統編格式（8位數字），直接返回
+      const taxIdMatch = text.match(/^(\d{8}\s+.+)$/);
+      if (taxIdMatch) {
+        return taxIdMatch[1].trim();
+      }
+      
+      return filterLabelText(text);
+    }
+    
+    // 嘗試多種選擇器來找到欄位（優先順序：data-testid > data-field-id > id > name）
+    const selectors = [
+      // 優先：使用 data-testid 和 data-field-id（最可靠）
+      `[data-testid*="${fieldId}"][data-testid*="value"], [data-testid*="${fieldId}"][data-testid*="field"]`,
+      `[data-field-id="${fieldId}"]`,
+      `[data-testid*="${fieldId}"]:not(label):not([class*="label"]):not([class*="Label"])`,
+      // 次優先：直接 ID 和 name
+      `#${fieldId}`,
+      `[name="${fieldId}"]`,
+      // 透過 label 尋找（但優先找值元素，不是 label 本身）
+      (() => {
+        const labels = document.querySelectorAll('label');
+        for (const label of labels) {
+          const forAttr = label.getAttribute('for');
+          if (forAttr && forAttr.includes(fieldId)) {
+            // 優先找 data-testid 和 data-field-id
+            const field = document.querySelector(`[data-testid*="${fieldId}"][data-testid*="value"]`) ||
+                         document.querySelector(`[data-field-id="${fieldId}"]`) ||
+                         document.getElementById(forAttr) || 
+                         document.querySelector(`[data-testid="${forAttr}"]`);
+            if (field && field.tagName !== 'LABEL') return field;
+          }
+        }
+        return null;
+      })(),
+      // 透過文字內容尋找（如果 label 包含「客戶名稱」）
+      (() => {
+        const labels = document.querySelectorAll('label, [class*="label"], [class*="Label"]');
+        for (const label of labels) {
+          const text = label.textContent || '';
+          if (text.includes('客戶名稱') || text.includes('客戶')) {
+            const forAttr = label.getAttribute('for');
+            if (forAttr) {
+              // 優先找值元素
+              const field = document.querySelector(`[data-testid*="${fieldId}"][data-testid*="value"]`) ||
+                           document.querySelector(`[data-field-id="${fieldId}"]`) ||
+                           document.getElementById(forAttr) || 
+                           document.querySelector(`[data-testid="${forAttr}"]`);
+              if (field && field.tagName !== 'LABEL') return field;
+            }
+            // 嘗試在同一個容器中尋找值元素（排除 label）
+            const container = label.closest('[data-testid], [class*="field"], [class*="Field"]');
+            if (container) {
+              const field = container.querySelector(`[data-testid*="${fieldId}"][data-testid*="value"]:not(label), [data-field-id="${fieldId}"]:not(label)`);
+              if (field) return field;
+            }
+          }
+        }
+        return null;
+      })()
+    ];
+    
+    for (const selector of selectors) {
+      let element;
+      if (typeof selector === 'function') {
+        element = selector();
+      } else {
+        element = document.querySelector(selector);
+      }
+      
+      if (element) {
+        // 確保不是 label 元素本身
+        if (element.tagName === 'LABEL' || element.classList.contains('label') || element.classList.contains('Label')) {
+          continue;
+        }
+        
+        // 嘗試取得欄位值（多種方式）
+        let value = null;
+        
+        // 方式 1: value 屬性（編輯模式，最優先）
+        if (element.value) {
+          value = element.value.trim();
+        }
+        
+        // 方式 2: textContent（讀取模式）
+        if (!value) {
+          value = element.textContent?.trim();
+        }
+        
+        // 方式 3: title 屬性
+        if (!value && element.title) {
+          value = element.title.trim();
+        }
+        
+        // 方式 4: aria-label
+        if (!value && element.getAttribute('aria-label')) {
+          value = element.getAttribute('aria-label').trim();
+        }
+        
+        // 方式 5: 如果是 select 或 input，取得選中的選項文字
+        if (!value && (element.tagName === 'SELECT' || element.tagName === 'INPUT')) {
+          if (element.selectedOptions && element.selectedOptions.length > 0) {
+            value = element.selectedOptions[0].textContent?.trim();
+          } else if (element.options && element.selectedIndex >= 0) {
+            value = element.options[element.selectedIndex].textContent?.trim();
+          }
+        }
+        
+        // 方式 6: 如果是自訂欄位，嘗試從 data 屬性取得
+        if (!value && element.dataset) {
+          value = element.dataset.value || element.dataset.selectedValue;
+        }
+        
+        if (value) {
+          // 過濾掉 label 文字
+          const filteredValue = extractPureValue(value);
+          if (filteredValue && filteredValue !== value) {
+            log('過濾 label 文字前:', value, '過濾後:', filteredValue);
+            return filteredValue;
+          } else if (filteredValue) {
+            log('找到 customfield_12722 欄位值:', filteredValue);
+            return filteredValue;
+          }
+        }
+      }
+    }
+    
+    log('未找到 customfield_12722 欄位值');
+    return null;
+  }
+
+  // 從標題匹配公司名稱（從已儲存的公司統編資訊列表中匹配）
+  async function matchCompanyFromTitle(title) {
+    if (!title) {
+      return null;
+    }
+    
+    try {
+      // 從 chrome.storage.local 取得已儲存的公司統編資訊
+      const data = await chrome.storage.local.get('customerFieldData');
+      
+      if (!data.customerFieldData || !data.customerFieldData.options) {
+        log('未找到已儲存的公司統編資訊');
+        return null;
+      }
+      
+      const options = data.customerFieldData.options;
+      log('開始從標題匹配公司名稱，標題:', title, '選項數量:', options.length);
+      
+      // 遍歷所有選項，檢查標題中是否包含公司名稱
+      for (const option of options) {
+        // 選項格式可能是 "統編 公司名稱" 或只有公司名稱
+        const optionValue = option.value || '';
+        
+        // 提取公司名稱（移除統編部分）
+        let companyName = optionValue;
+        const taxIdMatch = optionValue.match(/^(\d{8})\s+(.+)$/);
+        if (taxIdMatch) {
+          companyName = taxIdMatch[2].trim();
+        }
+        
+        // 檢查標題中是否包含公司名稱（部分匹配）
+        if (companyName && title.includes(companyName)) {
+          // 提取統編
+          let taxId = null;
+          if (taxIdMatch) {
+            taxId = taxIdMatch[1];
+          } else if (option.taxId) {
+            taxId = option.taxId;
+          } else if (option.hasTaxId && option.taxId) {
+            taxId = option.taxId;
+          }
+          
+          if (taxId && taxId !== '00000000') {
+            log('找到匹配的公司:', companyName, '統編:', taxId);
+            return {
+              companyName: companyName,
+              taxId: taxId,
+              fullValue: optionValue
+            };
+          }
+        }
+      }
+      
+      log('未找到匹配的公司名稱');
+      return null;
+    } catch (error) {
+      error('從標題匹配公司名稱時發生錯誤:', error);
+      return null;
+    }
   }
 
   // 取得公司欄位值
@@ -240,6 +525,46 @@
     return null;
   }
   
+  // 尋找 Issue 標題列的操作按鈕區域（一般 Issue 頁面）
+  function findIssueHeaderActions() {
+    // 優先尋找標題列的操作按鈕區域
+    const actionSelectors = [
+      '[data-testid*="issue-header-actions"]',
+      '[data-testid*="issue-header"] [data-testid*="actions"]',
+      '[data-testid*="issue-header"] [class*="Actions"]',
+      '[data-testid*="issue-header"] [class*="actions"]',
+      // JIRA 常見的標題列結構
+      '[data-testid*="issue.views.issue-base.foundation.summary"] [data-testid*="actions"]',
+      '[data-testid*="issue.views.issue-base.foundation.summary"] [class*="Actions"]',
+      // 標題列容器本身（如果找不到操作區域）
+      '[data-testid*="issue-header"]',
+      '[data-testid*="issue.views.issue-base.foundation.summary"]'
+    ];
+    
+    for (const selector of actionSelectors) {
+      const element = document.querySelector(selector);
+      if (element) {
+        // 檢查是否為操作按鈕區域（包含按鈕元素）
+        const hasButtons = element.querySelector('button, [role="button"]');
+        if (hasButtons || selector.includes('actions') || selector.includes('Actions')) {
+          log('找到 Issue 標題列操作區域:', element);
+          return element;
+        }
+        // 如果找到標題列容器，檢查是否有子元素包含操作按鈕
+        const actionArea = element.querySelector('[data-testid*="actions"], [class*="Actions"], button, [role="button"]');
+        if (actionArea) {
+          log('在標題列容器中找到操作區域:', actionArea);
+          return actionArea;
+        }
+        // 如果找不到操作區域，返回標題列容器本身
+        log('找到 Issue 標題列容器:', element);
+        return element;
+      }
+    }
+    
+    return null;
+  }
+
   // 尋找 Modal 標題列（Dashboard 浮動視窗）
   function findModalHeader() {
     // 尋找 modal/dialog 元素
@@ -296,6 +621,84 @@
     return null;
   }
 
+  // 尋找頂部工具欄（標題上方的麵包屑/父連結區域）- 參考 Jira Fast Copy 的方式
+  function findTopToolbar() {
+    log('🔍 開始尋找頂部工具欄（麵包屑容器）...');
+    
+    // 優先尋找包含 "Add parent" 或 Issue Key 的麵包屑容器
+    // 參考：CONTAINER_SELECTOR = '[data-testid="issue.views.issue-base.foundation.breadcrumbs.breadcrumb-current-issue-container"]'
+    const containerSelector = '[data-testid="issue.views.issue-base.foundation.breadcrumbs.breadcrumb-current-issue-container"]';
+    const breadcrumbContainer = document.querySelector(containerSelector);
+    
+    if (breadcrumbContainer) {
+      log('✅ 找到麵包屑容器（breadcrumb-current-issue-container）:', breadcrumbContainer);
+      log('容器資訊:', {
+        tagName: breadcrumbContainer.tagName,
+        className: breadcrumbContainer.className,
+        childrenCount: breadcrumbContainer.children.length,
+        textContent: breadcrumbContainer.textContent?.substring(0, 100)
+      });
+      return breadcrumbContainer;
+    } else {
+      log('❌ 未找到主要容器選擇器:', containerSelector);
+    }
+    
+    // 備用選擇器：尋找包含麵包屑的區域
+    log('嘗試備用選擇器...');
+    const fallbackSelectors = [
+      '[data-testid*="issue.views.issue-base.foundation.breadcrumbs"]',
+      '[data-testid*="breadcrumb"]',
+      // 尋找包含 "Add parent" 文字的元素，然後找到其容器
+      (() => {
+        log('搜尋包含 "Add parent" 的元素...');
+        const elements = document.querySelectorAll('*');
+        for (const el of elements) {
+          const text = el.textContent || '';
+          if (text.includes('Add parent') || el.querySelector('[aria-label*="parent"], [aria-label*="Parent"]')) {
+            // 找到包含父連結的元素，返回其父容器
+            const container = el.closest('[data-testid*="breadcrumb"], [data-testid*="issue-header"], [class*="breadcrumb"], [class*="Breadcrumb"]');
+            if (container) {
+              log('✅ 找到包含父連結的容器:', container);
+              log('容器資訊:', {
+                tagName: container.tagName,
+                className: container.className,
+                dataTestId: container.getAttribute('data-testid')
+              });
+              return container;
+            }
+          }
+        }
+        log('❌ 未找到包含 "Add parent" 的元素');
+        return null;
+      })()
+    ];
+    
+    for (const selector of fallbackSelectors) {
+      let element;
+      if (typeof selector === 'function') {
+        element = selector();
+      } else {
+        log('嘗試選擇器:', selector);
+        element = document.querySelector(selector);
+      }
+      
+      if (element) {
+        log('✅ 找到備用容器:', element);
+        log('容器資訊:', {
+          tagName: element.tagName,
+          className: element.className,
+          dataTestId: element.getAttribute('data-testid')
+        });
+        return element;
+      } else {
+        log('❌ 選擇器未找到元素:', typeof selector === 'function' ? 'function' : selector);
+      }
+    }
+    
+    log('❌ 所有選擇器都未找到容器');
+    return null;
+  }
+
   // 尋找右側欄位的操作按鈕區域（作為備用位置）
   function findRightSidebarActionArea() {
     // 尋找右側欄位區域
@@ -331,12 +734,40 @@
     // 檢查按鈕是否已存在
     const existingBtn = document.getElementById('jira-crm-query-btn');
     if (existingBtn && existingBtn.parentElement && document.contains(existingBtn)) {
-      log('按鈕已存在，跳過建立');
-      return; // 按鈕已存在且仍在 DOM 中
+      // 檢查按鈕是否在正確的位置（避免重複建立）
+      const topToolbar = findTopToolbar();
+      const issueHeaderActions = findIssueHeaderActions();
+      const modalHeader = findModalHeader();
+      
+      const isInCorrectPosition = (
+        (topToolbar && topToolbar.contains(existingBtn)) ||
+        (issueHeaderActions && issueHeaderActions.contains(existingBtn)) ||
+        (modalHeader && modalHeader.contains(existingBtn))
+      );
+      
+      if (isInCorrectPosition) {
+        log('✅ 按鈕已存在且在正確位置，跳過建立');
+        log('按鈕位置詳情:', {
+          topToolbar: topToolbar ? '找到' : '未找到',
+          issueHeaderActions: issueHeaderActions ? '找到' : '未找到',
+          modalHeader: modalHeader ? '找到' : '未找到',
+          parentElement: existingBtn.parentElement?.tagName + ' ' + existingBtn.parentElement?.className
+        });
+        return; // 按鈕已存在且仍在 DOM 中，且在正確位置
+      } else {
+        log('⚠️ 按鈕已存在但不在正確位置，將重新建立');
+        log('按鈕目前位置:', {
+          parentElement: existingBtn.parentElement?.tagName + ' ' + existingBtn.parentElement?.className,
+          topToolbar: topToolbar ? '找到' : '未找到',
+          issueHeaderActions: issueHeaderActions ? '找到' : '未找到',
+          modalHeader: modalHeader ? '找到' : '未找到'
+        });
+        existingBtn.remove();
+      }
     }
 
     // 如果按鈕存在但不在 DOM 中，移除舊的引用
-    if (existingBtn) {
+    if (existingBtn && (!existingBtn.parentElement || !document.contains(existingBtn))) {
       log('移除舊的按鈕引用');
       existingBtn.remove();
     }
@@ -344,19 +775,100 @@
     const button = document.createElement('button');
     button.id = 'jira-crm-query-btn';
     button.className = 'jira-crm-btn';
-    button.innerHTML = '<img src="' + chrome.runtime.getURL('icons/icon48.png') + '" alt="查詢 CRM 資料" class="btn-icon-img">';
+    button.innerHTML = '<img src="' + getExtensionURL('icons/icon48.png') + '" alt="查詢 CRM 資料" class="btn-icon-img">';
     button.setAttribute('aria-label', '查詢 CRM 資料');
     button.setAttribute('title', '查詢 CRM 資料');
 
-    // 檢查是否為 Dashboard 模式
-    const isDashboardMode = window.location.pathname.includes('/boards/') || 
-                            window.location.pathname.includes('/jira/software/');
+    // 檢查是否為 Dashboard 模式（添加錯誤處理避免載入時出錯）
+    let isDashboardMode = false;
+    try {
+      if (window.location && window.location.pathname) {
+        isDashboardMode = window.location.pathname.includes('/boards/') || 
+                         window.location.pathname.includes('/jira/software/');
+      }
+    } catch (err) {
+      log('檢查 Dashboard 模式時發生錯誤（已忽略）:', err);
+      isDashboardMode = false; // 預設為非 Dashboard 模式
+    }
     
     let inserted = false;
     
-    // Dashboard 模式：優先尋找 Modal 標題列
-    if (isDashboardMode) {
-      log('Dashboard 模式：優先尋找 Modal 標題列...');
+    // 優先嘗試插入到頂部工具欄（麵包屑區域的最右側）
+    log('尋找頂部工具欄（麵包屑區域）...');
+    const topToolbar = findTopToolbar();
+    if (topToolbar) {
+      log('找到頂部工具欄，準備插入按鈕到最右側:', topToolbar);
+      log('容器元素:', topToolbar);
+      log('容器子元素數量:', topToolbar.children.length);
+      
+      // 確保容器使用 flexbox，並設定為並排顯示，右對齊
+      const containerStyle = window.getComputedStyle(topToolbar);
+      if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
+        topToolbar.style.display = 'flex';
+        topToolbar.style.alignItems = 'center';
+        topToolbar.style.justifyContent = 'space-between';
+        topToolbar.style.gap = '8px';
+        log('設定容器為 flexbox，justifyContent: space-between');
+      } else {
+        // 如果已經是 flex，確保使用 space-between 或 flex-end
+        const currentJustify = containerStyle.justifyContent;
+        if (currentJustify !== 'space-between' && currentJustify !== 'flex-end') {
+          topToolbar.style.justifyContent = 'space-between';
+          log('更新容器 justifyContent 為 space-between');
+        } else {
+          log('容器已經是 flex，justifyContent:', currentJustify);
+        }
+      }
+      
+      // 確保按鈕樣式與工具欄其他按鈕一致
+      button.style.marginLeft = 'auto'; // 使用 auto margin 推到最右側
+      button.style.marginRight = '0';
+      button.style.height = '32px';
+      button.style.width = '32px';
+      button.style.display = 'inline-flex';
+      button.style.alignItems = 'center';
+      button.style.justifyContent = 'center';
+      button.style.flexShrink = '0'; // 防止按鈕被壓縮
+      
+      // 插入到容器的最右側（appendChild 會自動放在最後）
+      topToolbar.appendChild(button);
+      inserted = true;
+      log('✅ 按鈕已插入到頂部工具欄最右側，按鈕 ID:', button.id);
+      log('按鈕父元素:', button.parentElement);
+    } else {
+      log('❌ 未找到頂部工具欄（麵包屑容器）');
+    }
+    
+    // 如果頂部工具欄找不到，嘗試標題列的操作按鈕區域
+    if (!inserted) {
+      log('尋找 Issue 標題列操作區域...');
+      const issueHeaderActions = findIssueHeaderActions();
+      
+      if (issueHeaderActions) {
+        log('找到 Issue 標題列操作區域，插入按鈕:', issueHeaderActions);
+        
+        // 確保容器使用 flexbox，並設定為右對齊
+        const containerStyle = window.getComputedStyle(issueHeaderActions);
+        if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
+          issueHeaderActions.style.display = 'flex';
+          issueHeaderActions.style.alignItems = 'center';
+          issueHeaderActions.style.justifyContent = 'flex-end';
+          issueHeaderActions.style.gap = '8px';
+        } else {
+          // 如果已經是 flex，確保右對齊
+          issueHeaderActions.style.justifyContent = 'flex-end';
+        }
+        
+        // 插入到標題列最右側
+        issueHeaderActions.appendChild(button);
+        inserted = true;
+        log('按鈕已插入到 Issue 標題列最右側');
+      }
+    }
+    
+    // Dashboard 模式：如果一般方法沒找到，嘗試尋找 Modal 標題列
+    if (!inserted && isDashboardMode) {
+      log('Dashboard 模式：尋找 Modal 標題列...');
       const modalHeader = findModalHeader();
       
       if (modalHeader) {
@@ -369,95 +881,41 @@
           modalHeader.style.alignItems = 'center';
           modalHeader.style.justifyContent = 'flex-end';
           modalHeader.style.gap = '8px';
-        }
-        
-        // 插入到標題列右側（操作按鈕區域）
-        if (modalHeader.lastChild) {
-          modalHeader.appendChild(button);
         } else {
-          modalHeader.insertBefore(button, modalHeader.firstChild);
+          modalHeader.style.justifyContent = 'flex-end';
         }
         
+        // 插入到標題列最右側
+        modalHeader.appendChild(button);
         inserted = true;
-        log('按鈕已插入到 Modal 標題列');
+        log('按鈕已插入到 Modal 標題列最右側');
       }
     }
     
-    // 如果 Dashboard 模式未找到或非 Dashboard 模式，繼續原有邏輯
+    // 如果還是找不到，嘗試尋找右側欄位操作區域（備用方案）
     if (!inserted) {
-      log('尋找 copy link 按鈕...');
+      log('未找到標題列操作區域，嘗試尋找右側欄位操作區域...');
+      const rightSidebarActionArea = findRightSidebarActionArea();
       
-      // 尋找 copy link 按鈕
-      const copyLinkResult = findCopyLinkButton();
-      
-      if (copyLinkResult && copyLinkResult.button && copyLinkResult.parent) {
-        log('找到 copy link 按鈕，插入到旁邊', copyLinkResult.button);
+      if (rightSidebarActionArea) {
+        log('找到右側欄位操作區域，插入按鈕:', rightSidebarActionArea);
         
-        const copyLinkButton = copyLinkResult.button;
-        const parent = copyLinkResult.parent;
-        
-        // 確保父容器使用 flexbox 以便正確排列
-        const parentStyle = window.getComputedStyle(parent);
-        if (parentStyle.display !== 'flex' && parentStyle.display !== 'inline-flex') {
-          parent.style.display = 'flex';
-          parent.style.alignItems = 'center';
-          parent.style.gap = '8px';
+        // 確保容器使用 flexbox
+        const containerStyle = window.getComputedStyle(rightSidebarActionArea);
+        if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
+          rightSidebarActionArea.style.display = 'flex';
+          rightSidebarActionArea.style.alignItems = 'center';
+          rightSidebarActionArea.style.gap = '8px';
         }
         
-        // 插入到 copy link 按鈕之後，並設定間距
-        button.style.marginLeft = '10px'; // 與 copy link 保持間距
-        
-        if (copyLinkButton.nextSibling) {
-          parent.insertBefore(button, copyLinkButton.nextSibling);
+        // 插入到容器開頭
+        if (rightSidebarActionArea.firstChild) {
+          rightSidebarActionArea.insertBefore(button, rightSidebarActionArea.firstChild);
         } else {
-          parent.appendChild(button);
+          rightSidebarActionArea.appendChild(button);
         }
         
         inserted = true;
-        log('按鈕已插入到 copy link 按鈕旁邊，間距 10px');
-      } else {
-        log('未找到 copy link 按鈕，嘗試尋找右側欄位操作區域...');
-        
-        // 如果找不到 copy link，嘗試找到右側欄位的操作區域
-        const rightSidebarActionArea = findRightSidebarActionArea();
-        
-        if (rightSidebarActionArea) {
-          log('找到右側欄位操作區域，插入按鈕:', rightSidebarActionArea);
-          
-          // 確保容器使用 flexbox
-          const containerStyle = window.getComputedStyle(rightSidebarActionArea);
-          if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
-            rightSidebarActionArea.style.display = 'flex';
-            rightSidebarActionArea.style.alignItems = 'center';
-            rightSidebarActionArea.style.gap = '8px';
-          }
-          
-          // 插入到容器開頭
-          if (rightSidebarActionArea.firstChild) {
-            rightSidebarActionArea.insertBefore(button, rightSidebarActionArea.firstChild);
-          } else {
-            rightSidebarActionArea.appendChild(button);
-          }
-          
-          inserted = true;
-        } else {
-          // 最後嘗試：尋找頂部操作區域
-          const topActionSelectors = [
-            '[data-testid*="issue-header"]',
-            '[data-testid*="issue-actions"]',
-            '[data-testid*="header-actions"]'
-          ];
-          
-          for (const selector of topActionSelectors) {
-            const container = document.querySelector(selector);
-            if (container) {
-              log('找到頂部操作區域，插入按鈕:', container);
-              container.appendChild(button);
-              inserted = true;
-              break;
-            }
-          }
-        }
       }
     }
 
@@ -474,6 +932,25 @@
 
     // 綁定點擊事件
     button.addEventListener('click', handleQueryClick);
+    
+    // 驗證按鈕已正確插入
+    if (inserted) {
+      // 檢查按鈕是否真的在 DOM 中
+      setTimeout(() => {
+        const verifyBtn = document.getElementById('jira-crm-query-btn');
+        if (verifyBtn && document.contains(verifyBtn)) {
+          const isVisible = verifyBtn.offsetParent !== null || 
+                           window.getComputedStyle(verifyBtn).display !== 'none';
+          if (isVisible) {
+            log('✅ 按鈕驗證成功：已插入且可見');
+          } else {
+            log('⚠️ 按鈕已插入但不可見');
+          }
+        } else {
+          log('❌ 按鈕驗證失敗：未找到按鈕');
+        }
+      }, 100);
+    }
     
     log('✅ 按鈕已建立並插入！', {
       inserted: inserted,
@@ -496,21 +973,6 @@
     const button = event.target.closest('#jira-crm-query-btn');
     if (!button) return;
 
-    // 儲存原始狀態
-    const originalHTML = button.innerHTML;
-    const originalDisabled = button.disabled;
-
-    // 顯示載入狀態
-    button.disabled = true;
-    const iconImg = button.querySelector('.btn-icon-img');
-    if (iconImg) {
-      iconImg.style.opacity = '0.6';
-      iconImg.style.animation = 'spin 1s linear infinite';
-      iconImg.style.transformOrigin = 'center center';
-    } else {
-      button.innerHTML = '<img src="' + chrome.runtime.getURL('icons/icon48.png') + '" alt="載入中" class="btn-icon-img" style="opacity: 0.6; animation: spin 1s linear infinite; transform-origin: center center;">';
-    }
-
     try {
       // 取得 Issue 資訊
       const issueKey = getIssueKey();
@@ -527,16 +989,872 @@
         throw new Error('請先在擴充設定中設定 Jira API Token 和 Domain');
       }
 
-      // 取得公司欄位值
-      const company = await getCompanyField(settings.companyFieldId);
+      // 收集查詢資訊（用於顯示在確認對話框）
+      let taxId = null;
+      let company = null;
+      
+      const customField12722 = await getCustomField12722();
+      log('customfield_12722 欄位值:', customField12722);
+      
+      if (customField12722) {
+        // 解析欄位值格式："統編 公司名稱" 或 "00000000 標準產品"
+        const fieldMatch = customField12722.match(/^(\d{8})\s+(.+)$/);
+        if (fieldMatch) {
+          const fieldTaxId = fieldMatch[1];
+          const fieldCompanyName = fieldMatch[2].trim();
+          
+          // 檢查是否為「標準產品」
+          if (fieldTaxId === '00000000' || fieldCompanyName === '標準產品') {
+            log('customfield_12722 為「標準產品」，從標題匹配公司名稱...');
+            // 從標題匹配公司名稱
+            const matchedCompany = await matchCompanyFromTitle(title);
+            if (matchedCompany) {
+              taxId = matchedCompany.taxId;
+              company = matchedCompany.companyName;
+              log('從標題匹配到公司:', company, '統編:', taxId);
+            }
+          } else {
+            // 使用 customfield_12722 中的統編和公司名稱
+            taxId = fieldTaxId;
+            company = fieldCompanyName;
+            log('使用 customfield_12722 的值，公司:', company, '統編:', taxId);
+          }
+        } else {
+          // 如果格式不符合，嘗試直接使用（可能是公司名稱）
+          company = customField12722;
+          log('customfield_12722 格式不符合預期，嘗試從標題匹配...');
+          const matchedCompany = await matchCompanyFromTitle(title);
+          if (matchedCompany) {
+            taxId = matchedCompany.taxId;
+            company = matchedCompany.companyName;
+          }
+        }
+      }
+      
+      // 如果 customfield_12722 未填寫或找不到，從標題匹配
+      if (!taxId) {
+        log('customfield_12722 未填寫或找不到，從標題匹配公司名稱...');
+        const matchedCompany = await matchCompanyFromTitle(title);
+        if (matchedCompany) {
+          taxId = matchedCompany.taxId;
+          company = matchedCompany.companyName;
+          log('從標題匹配到公司:', company, '統編:', taxId);
+        } else {
+          // 如果還是找不到，嘗試使用原本的公司欄位邏輯（向後相容）
+          log('從標題匹配失敗，嘗試使用原本的公司欄位邏輯...');
+          const companyField = await getCompanyField(settings.companyFieldId);
+          if (companyField) {
+            company = companyField;
+            const taxIdMatch = company.match(/\[(\d{8})\]/) || company.match(/-(\d{8})/);
+            if (taxIdMatch) {
+              taxId = taxIdMatch[1];
+            }
+          }
+        }
+      }
 
-      // 發送訊息到 Background Service Worker
+      // 取得已儲存的統編列表
+      let savedTaxIds = [];
+      try {
+        const data = await chrome.storage.local.get('customerFieldData');
+        if (data.customerFieldData && data.customerFieldData.options) {
+          savedTaxIds = data.customerFieldData.options.map(option => {
+            const optionValue = option.value || '';
+            const taxIdMatch = optionValue.match(/^(\d{8})\s+(.+)$/);
+            if (taxIdMatch) {
+              return {
+                taxId: taxIdMatch[1],
+                companyName: taxIdMatch[2].trim(),
+                fullValue: optionValue
+              };
+            } else {
+              return {
+                taxId: option.taxId || '',
+                companyName: optionValue,
+                fullValue: optionValue
+              };
+            }
+          }).filter(item => item.taxId && item.taxId !== '00000000');
+        }
+      } catch (err) {
+        log('取得已儲存的統編列表失敗:', err);
+      }
+
+      // 顯示確認對話框
+      const confirmInfo = {
+        customField12722: customField12722 || null,
+        taxId: taxId || null,
+        company: company || null,
+        savedTaxIds: savedTaxIds,
+        issueKey: issueKey,
+        title: title,
+        settings: settings
+      };
+
+      createConfirmDialog(confirmInfo);
+
+    } catch (err) {
+      error('收集查詢資訊時發生錯誤:', err);
+      // 即使發生錯誤，也顯示對話框讓使用者可以搜尋
+      const confirmInfo = {
+        customField12722: null,
+        taxId: null,
+        company: null,
+        savedTaxIds: [],
+        issueKey: getIssueKey(),
+        title: getIssueTitle(),
+        settings: await chrome.storage.sync.get(['jiraApiToken', 'jiraEmail', 'jiraDomain', 'companyFieldId']),
+        error: err.message
+      };
+      createConfirmDialog(confirmInfo);
+    }
+  }
+
+  // 建立確認對話框
+  function createConfirmDialog(info) {
+    const overlay = document.createElement('div');
+    overlay.className = 'jira-crm-confirm-dialog-overlay';
+    
+    const dialog = document.createElement('div');
+    dialog.className = 'jira-crm-confirm-dialog';
+    
+    // 標題列
+    const header = document.createElement('div');
+    header.className = 'jira-crm-confirm-dialog-header';
+    header.innerHTML = `
+      <h3 class="jira-crm-confirm-dialog-title">確認查詢資訊</h3>
+      <button class="jira-crm-confirm-dialog-close" aria-label="關閉">×</button>
+    `;
+    
+    // 內容區域（左右分欄）
+    const body = document.createElement('div');
+    body.className = 'jira-crm-confirm-dialog-body';
+    
+    // 左側區域：查詢設定
+    const leftPanel = document.createElement('div');
+    leftPanel.className = 'jira-crm-confirm-dialog-left';
+    
+    // 客戶名稱欄位
+    const companyFieldSection = document.createElement('div');
+    companyFieldSection.className = 'jira-crm-confirm-dialog-section';
+    companyFieldSection.innerHTML = `
+      <label class="jira-crm-confirm-dialog-label">客戶名稱欄位 (customfield_12722)</label>
+      <div class="jira-crm-confirm-dialog-value ${info.customField12722 ? '' : 'empty'}">
+        ${info.customField12722 || '未找到或未填寫'}
+      </div>
+    `;
+    
+    // 統編資訊
+    const taxIdSection = document.createElement('div');
+    taxIdSection.className = 'jira-crm-confirm-dialog-section';
+    taxIdSection.innerHTML = `
+      <label class="jira-crm-confirm-dialog-label">查詢統編</label>
+      <div class="jira-crm-confirm-dialog-value ${info.taxId ? '' : 'empty'}">
+        ${info.taxId || '未找到'}
+      </div>
+    `;
+    
+    // 公司名稱
+    const companySection = document.createElement('div');
+    companySection.className = 'jira-crm-confirm-dialog-section';
+    companySection.innerHTML = `
+      <label class="jira-crm-confirm-dialog-label">公司名稱</label>
+      <div class="jira-crm-confirm-dialog-value ${info.company ? '' : 'empty'}">
+        ${info.company || '未找到'}
+      </div>
+    `;
+    
+    // 右側區域：查詢結果
+    const rightPanel = document.createElement('div');
+    rightPanel.className = 'jira-crm-confirm-dialog-right';
+    
+    const resultArea = document.createElement('div');
+    resultArea.className = 'jira-crm-confirm-dialog-result-area';
+    resultArea.innerHTML = `
+      <div class="jira-crm-confirm-dialog-result-empty">
+        查詢結果將顯示在這裡
+      </div>
+    `;
+    
+    rightPanel.appendChild(resultArea);
+    
+    // 將左右面板加入 body
+    body.appendChild(leftPanel);
+    body.appendChild(rightPanel);
+    
+    // 搜尋公司功能
+    const searchInput = document.createElement('input');
+    searchInput.type = 'text';
+    searchInput.className = 'jira-crm-confirm-dialog-search';
+    searchInput.placeholder = '輸入公司名稱或統編進行搜尋...';
+    
+    const searchResultsContainer = document.createElement('div');
+    searchResultsContainer.className = 'jira-crm-confirm-dialog-search-results';
+    
+    const finalSelectionContainer = document.createElement('div');
+    finalSelectionContainer.className = 'jira-crm-confirm-dialog-final-selection';
+    
+    // 儲存最終選擇的公司資料
+    let selectedCompany = null;
+    let confirmBtnRef = null; // 將在 footer 建立後設定
+    
+    // 更新最終選擇顯示
+    function updateFinalSelection() {
+      const finalTaxId = selectedCompany ? selectedCompany.taxId : info.taxId;
+      const finalCompany = selectedCompany ? selectedCompany.companyName : info.company;
+      
+      if (finalTaxId) {
+        finalSelectionContainer.innerHTML = `
+          <label class="jira-crm-confirm-dialog-label">最終選擇</label>
+          <div class="jira-crm-confirm-dialog-value">
+            <strong>統編：</strong>${finalTaxId}<br>
+            <strong>公司名稱：</strong>${finalCompany || '未知'}
+          </div>
+        `;
+        if (confirmBtnRef) {
+          confirmBtnRef.disabled = false;
+        }
+      } else {
+        finalSelectionContainer.innerHTML = `
+          <label class="jira-crm-confirm-dialog-label">最終選擇</label>
+          <div class="jira-crm-confirm-dialog-value empty">請選擇或輸入統編</div>
+        `;
+        if (confirmBtnRef) {
+          confirmBtnRef.disabled = true;
+        }
+      }
+    }
+    
+    // 搜尋函數
+    function searchCompanies(keyword) {
+      if (!keyword || !info.savedTaxIds || info.savedTaxIds.length === 0) {
+        searchResultsContainer.innerHTML = '';
+        return;
+      }
+      
+      const keywordLower = keyword.toLowerCase().trim();
+      const matches = info.savedTaxIds
+        .filter(item => {
+          const companyName = (item.companyName || '').toLowerCase();
+          const taxId = (item.taxId || '').toString();
+          return companyName.includes(keywordLower) || taxId.includes(keywordLower);
+        })
+        .slice(0, 3); // 最多顯示3筆
+      
+      if (matches.length === 0) {
+        searchResultsContainer.innerHTML = '<div class="jira-crm-confirm-dialog-search-no-results">未找到匹配的公司</div>';
+        return;
+      }
+      
+      searchResultsContainer.innerHTML = '';
+      const resultsList = document.createElement('div');
+      resultsList.className = 'jira-crm-confirm-dialog-search-results-list';
+      
+      matches.forEach(item => {
+        const resultItem = document.createElement('div');
+        resultItem.className = 'jira-crm-confirm-dialog-search-result-item';
+        resultItem.innerHTML = `
+          <span class="jira-crm-confirm-dialog-search-result-text">${item.taxId} - ${item.companyName}</span>
+          <button class="jira-crm-confirm-dialog-search-result-btn">選擇</button>
+        `;
+        
+        const selectBtn = resultItem.querySelector('.jira-crm-confirm-dialog-search-result-btn');
+        selectBtn.addEventListener('click', () => {
+          selectedCompany = item;
+          updateFinalSelection();
+          searchInput.value = '';
+          searchResultsContainer.innerHTML = '';
+        });
+        
+        resultsList.appendChild(resultItem);
+      });
+      
+      searchResultsContainer.appendChild(resultsList);
+    }
+    
+    // 防抖搜尋
+    let searchTimeout = null;
+    searchInput.addEventListener('input', (e) => {
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => {
+        searchCompanies(e.target.value);
+      }, 300);
+    });
+    
+    // 最終選擇區域（放在最上方）
+    const finalSelectionSection = document.createElement('div');
+    finalSelectionSection.className = 'jira-crm-confirm-dialog-section';
+    finalSelectionSection.appendChild(finalSelectionContainer);
+    
+    // 搜尋區域（放在最終選擇下方）
+    const searchSection = document.createElement('div');
+    searchSection.className = 'jira-crm-confirm-dialog-section';
+    searchSection.innerHTML = '<label class="jira-crm-confirm-dialog-label">搜尋公司</label>';
+    searchSection.appendChild(searchInput);
+    searchSection.appendChild(searchResultsContainer);
+    
+    // 按照順序插入：最終選擇 -> 確認查詢資訊 -> 搜尋區域
+    leftPanel.appendChild(finalSelectionSection);
+    leftPanel.appendChild(companyFieldSection);
+    leftPanel.appendChild(taxIdSection);
+    leftPanel.appendChild(companySection);
+    leftPanel.appendChild(searchSection);
+    
+    // 按鈕區域
+    const footer = document.createElement('div');
+    footer.className = 'jira-crm-confirm-dialog-footer';
+    footer.innerHTML = `
+      <button class="jira-crm-confirm-dialog-btn jira-crm-confirm-dialog-btn-cancel">取消</button>
+      <button class="jira-crm-confirm-dialog-btn jira-crm-confirm-dialog-btn-query" ${!info.taxId ? 'disabled' : ''}>查詢</button>
+      <button class="jira-crm-confirm-dialog-btn jira-crm-confirm-dialog-btn-query-and-comment" ${!info.taxId ? 'disabled' : ''}>查詢並附加至評論</button>
+    `;
+    
+    dialog.appendChild(header);
+    dialog.appendChild(body);
+    dialog.appendChild(footer);
+    overlay.appendChild(dialog);
+    
+    // 關閉按鈕事件
+    const closeBtn = header.querySelector('.jira-crm-confirm-dialog-close');
+    const cancelBtn = footer.querySelector('.jira-crm-confirm-dialog-btn-cancel');
+    const queryBtn = footer.querySelector('.jira-crm-confirm-dialog-btn-query');
+    const queryAndCommentBtn = footer.querySelector('.jira-crm-confirm-dialog-btn-query-and-comment');
+    
+    // 設定按鈕引用，以便 updateFinalSelection 可以使用
+    confirmBtnRef = queryBtn; // 用於啟用/停用查詢按鈕
+    
+    const closeDialog = () => {
+      overlay.remove();
+    };
+    
+    closeBtn.addEventListener('click', closeDialog);
+    cancelBtn.addEventListener('click', closeDialog);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) {
+        closeDialog();
+      }
+    });
+    
+    // 初始化最終選擇顯示（需要在按鈕建立之後）
+    updateFinalSelection();
+    
+    // 儲存查詢結果（用於附加至評論）
+    let queryResult = null;
+    
+    // 查詢按鈕事件（在對話框中執行查詢並顯示結果）
+    queryBtn.addEventListener('click', async () => {
+      // 取得最終選擇的公司資料（可能從搜尋結果中選擇）
+      const finalTaxId = selectedCompany ? selectedCompany.taxId : info.taxId;
+      const finalCompany = selectedCompany ? selectedCompany.companyName : info.company;
+      
+      if (!finalTaxId) {
+        // 在對話框中顯示錯誤訊息
+        const errorMsg = document.createElement('div');
+        errorMsg.className = 'jira-crm-confirm-dialog-error';
+        errorMsg.textContent = '無法查詢：請選擇或輸入統編';
+        errorMsg.style.color = '#DE350B';
+        errorMsg.style.marginTop = '12px';
+        errorMsg.style.padding = '8px';
+        errorMsg.style.backgroundColor = '#FFEBE6';
+        errorMsg.style.borderRadius = '4px';
+        
+        // 移除舊的錯誤訊息
+        const oldError = leftPanel.querySelector('.jira-crm-confirm-dialog-error');
+        if (oldError) {
+          oldError.remove();
+        }
+        
+        leftPanel.appendChild(errorMsg);
+        return;
+      }
+      
+      // 更新 info 為最終選擇的值
+      info.taxId = finalTaxId;
+      info.company = finalCompany;
+      
+      // 執行查詢並在右側顯示結果
+      await executeQueryInDialog(info, resultArea, rightPanel);
+    });
+    
+    // 查詢並附加至評論按鈕事件
+    queryAndCommentBtn.addEventListener('click', async () => {
+      // 取得最終選擇的公司資料
+      const finalTaxId = selectedCompany ? selectedCompany.taxId : info.taxId;
+      const finalCompany = selectedCompany ? selectedCompany.companyName : info.company;
+      
+      if (!finalTaxId) {
+        // 在對話框中顯示錯誤訊息
+        const errorMsg = document.createElement('div');
+        errorMsg.className = 'jira-crm-confirm-dialog-error';
+        errorMsg.textContent = '無法查詢：請選擇或輸入統編';
+        errorMsg.style.color = '#DE350B';
+        errorMsg.style.marginTop = '12px';
+        errorMsg.style.padding = '8px';
+        errorMsg.style.backgroundColor = '#FFEBE6';
+        errorMsg.style.borderRadius = '4px';
+        
+        // 移除舊的錯誤訊息
+        const oldError = leftPanel.querySelector('.jira-crm-confirm-dialog-error');
+        if (oldError) {
+          oldError.remove();
+        }
+        
+        leftPanel.appendChild(errorMsg);
+        return;
+      }
+      
+      // 更新 info 為最終選擇的值
+      info.taxId = finalTaxId;
+      info.company = finalCompany;
+      
+      closeDialog();
+      // 執行查詢並立即附加至評論
+      executeQuery(info);
+    });
+    
+    // ESC 鍵關閉
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        closeDialog();
+        document.removeEventListener('keydown', handleEsc);
+      }
+    };
+    document.addEventListener('keydown', handleEsc);
+    
+    document.body.appendChild(overlay);
+    
+    return overlay;
+  }
+
+  // 將 Markdown 轉換為 HTML 預覽
+  function markdownToHTML(markdown) {
+    let html = markdown;
+    
+    // 轉義 HTML 特殊字元（先處理，避免後續處理時被誤解析）
+    html = html.replace(/&/g, '&amp;');
+    html = html.replace(/</g, '&lt;');
+    html = html.replace(/>/g, '&gt;');
+    
+    // 標題
+    html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
+    html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
+    html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
+    
+    // 粗體和斜體（先處理粗體，避免與斜體衝突）
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+    
+    // 表格處理
+    const lines = html.split('\n');
+    const processedLines = [];
+    let inTable = false;
+    let tableHTML = '';
+    
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      
+      // 檢查是否為水平線（必須是獨立的一行，且至少三個連字號）
+      if (line.match(/^---+\s*$/)) {
+        // 如果正在處理表格，先結束表格
+        if (inTable) {
+          tableHTML += '</tbody>\n</table>';
+          processedLines.push(tableHTML);
+          tableHTML = '';
+          inTable = false;
+        }
+        // 添加水平線
+        processedLines.push('<hr>');
+        continue;
+      }
+      
+      // 檢查是否為表格行
+      if (line.includes('|') && line.length > 0) {
+        // 檢查是否為分隔行（例如：|------|------| 或 |---|---|）
+        // 匹配模式：以 | 開頭和結尾，中間只有連字號、冒號或空格
+        if (line.match(/^\|[\s\-:]+\|\s*$/) || line.match(/^[\s]*\|[\s\-:]+\|[\s]*$/)) {
+          // 分隔行，跳過
+          continue;
+        }
+        
+        // 檢查是否整行都是連字號（可能是誤解析的分隔行）
+        const cells = line.split('|').map(cell => cell.trim()).filter(cell => cell.length > 0);
+        const isAllDashes = cells.length > 0 && cells.every(cell => /^[\-]+$/.test(cell));
+        if (isAllDashes) {
+          // 整行都是連字號，跳過
+          continue;
+        }
+        
+        if (!inTable) {
+          // 開始表格
+          inTable = true;
+          tableHTML = '<table class="jira-crm-markdown-table">\n<thead>\n<tr>';
+          
+          // 解析標題行
+          const headerCells = line.split('|')
+            .map(cell => cell.trim())
+            .filter(cell => cell.length > 0);
+          
+          // 計算每個欄位的寬度百分比（平均分配）
+          const columnCount = headerCells.length;
+          const columnWidth = columnCount > 0 ? `${100 / columnCount}%` : 'auto';
+          
+          headerCells.forEach(cell => {
+            tableHTML += `<th style="width: ${columnWidth};">${cell}</th>`;
+          });
+          
+          tableHTML += '</tr>\n</thead>\n<tbody>\n';
+        } else {
+          // 表格資料行
+          const cells = line.split('|')
+            .map(cell => cell.trim())
+            .filter(cell => cell.length > 0);
+          
+          if (cells.length > 0) {
+            // 檢查是否整行都是連字號（可能是誤解析的分隔行）
+            const isAllDashes = cells.every(cell => /^[\-]+$/.test(cell));
+            if (!isAllDashes) {
+              tableHTML += '<tr>';
+              cells.forEach(cell => {
+                // 如果單個儲存格只有連字號，顯示為空或顯示為 "-"
+                const displayCell = cell === '-' || /^[\-]+$/.test(cell) ? '-' : cell;
+                tableHTML += `<td>${displayCell}</td>`;
+              });
+              tableHTML += '</tr>\n';
+            }
+          }
+        }
+      } else {
+        // 非表格行
+        if (inTable) {
+          // 結束表格
+          tableHTML += '</tbody>\n</table>';
+          processedLines.push(tableHTML);
+          tableHTML = '';
+          inTable = false;
+        }
+        
+        if (line.length > 0) {
+          processedLines.push(line);
+        }
+      }
+    }
+    
+    // 處理最後的表格
+    if (inTable) {
+      tableHTML += '</tbody>\n</table>';
+      processedLines.push(tableHTML);
+    }
+    
+    html = processedLines.join('\n');
+    
+    // 段落處理（將連續的文字行包裝成段落）
+    html = html.split('\n\n').map(block => {
+      block = block.trim();
+      if (!block) return '';
+      
+      // 如果已經是 HTML 標籤（包括 hr），不處理
+      if (block.match(/^<[h|t|d|u|e|r]/)) {
+        return block;
+      }
+      
+      // 否則包裝成段落
+      return `<p>${block.replace(/\n/g, '<br>')}</p>`;
+    }).join('\n');
+    
+    return html;
+  }
+
+  // 在對話框中執行查詢並顯示結果
+  async function executeQueryInDialog(info, resultArea, rightPanel) {
+    // 顯示載入狀態
+    resultArea.innerHTML = `
+      <div class="jira-crm-confirm-dialog-result-loading">
+        <div class="jira-crm-confirm-dialog-result-loading-spinner"></div>
+        <div>查詢中...</div>
+      </div>
+    `;
+    
+    // 停用查詢按鈕
+    const queryBtn = document.querySelector('.jira-crm-confirm-dialog-btn-query');
+    const queryAndCommentBtn = document.querySelector('.jira-crm-confirm-dialog-btn-query-and-comment');
+    if (queryBtn) queryBtn.disabled = true;
+    if (queryAndCommentBtn) queryAndCommentBtn.disabled = true;
+    
+    try {
+      const issueKey = info.issueKey;
+      const title = info.title;
+      const settings = info.settings;
+      const taxId = info.taxId;
+      const company = info.company || '未知公司';
+
+      if (!issueKey) {
+        throw new Error('無法取得 Issue Key，請確認您在 Issue 頁面');
+      }
+
+      if (!settings.jiraApiToken || !settings.jiraDomain) {
+        throw new Error('請先在擴充設定中設定 Jira API Token 和 Domain');
+      }
+
+      if (!taxId) {
+        throw new Error('無法取得統編');
+      }
+
+      log('開始查詢 CRM 資料，統編:', taxId, '公司名稱:', company);
+
+      // 透過 Background Script 呼叫 CRM API
+      const formatter = new CommentFormatter();
+
+      // 並行查詢三個 API
+      log('開始並行查詢三個 CRM API...');
+      const [contactsResult, customerInfoResult, customRecordsResult] = await Promise.all([
+        chrome.runtime.sendMessage({
+          action: 'callCRMAPI',
+          data: {
+            method: 'getContacts',
+            companyName: company,
+            taxId: taxId
+          }
+        }).catch(err => {
+          log('聯絡人 API 查詢失敗:', err);
+          return { success: false, error: err.message };
+        }),
+        chrome.runtime.sendMessage({
+          action: 'callCRMAPI',
+          data: {
+            method: 'getCustomerInfo',
+            companyName: company,
+            taxId: taxId
+          }
+        }).catch(err => {
+          log('版更客戶 API 查詢失敗:', err);
+          return { success: false, error: err.message };
+        }),
+        chrome.runtime.sendMessage({
+          action: 'callCRMAPI',
+          data: {
+            method: 'getCustomRecords',
+            companyName: company,
+            taxId: taxId
+          }
+        }).catch(err => {
+          log('客製紀錄 API 查詢失敗:', err);
+          return { success: false, error: err.message };
+        })
+      ]);
+
+      // 處理查詢結果
+      const contacts = contactsResult.success ? contactsResult.data : null;
+      const customerInfo = customerInfoResult.success ? customerInfoResult.data : null;
+      const customRecords = customRecordsResult.success ? customRecordsResult.data : null;
+
+      log('查詢結果:', { contacts, customerInfo, customRecords });
+
+      // 格式化查詢結果
+      const markdown = formatter.formatCRMData({
+        contacts: contacts,
+        customerInfo: customerInfo,
+        customRecords: customRecords
+      });
+
+      // 將 Markdown 轉換為 HTML 預覽
+      const htmlPreview = markdownToHTML(markdown);
+
+      // 顯示查詢結果（使用 HTML 預覽）
+      resultArea.innerHTML = `
+        <div class="jira-crm-confirm-dialog-result-content">
+          ${htmlPreview}
+        </div>
+      `;
+
+      // 檢查是否已經有附加按鈕，如果有的話先移除
+      const existingAppendBtn = rightPanel.querySelector('.jira-crm-confirm-dialog-append-btn');
+      if (existingAppendBtn) {
+        existingAppendBtn.remove();
+      }
+      
+      // 新增附加至評論按鈕
+      const appendBtn = document.createElement('button');
+      appendBtn.className = 'jira-crm-confirm-dialog-append-btn';
+      appendBtn.textContent = '附加至評論';
+      appendBtn.addEventListener('click', async () => {
+        try {
+          appendBtn.disabled = true;
+          appendBtn.textContent = '附加中...';
+          
+          // 使用 Background Script 的 addComment action（與 executeQuery 相同的方式）
+          const response = await chrome.runtime.sendMessage({
+            action: 'addComment',
+            data: {
+              issueKey,
+              markdown,
+              jiraApiToken: settings.jiraApiToken,
+              jiraEmail: settings.jiraEmail,
+              jiraDomain: settings.jiraDomain
+            }
+          });
+
+          if (response && response.success) {
+            log('✅ 評論已成功附加');
+            
+            // 關閉對話框
+            const overlay = document.querySelector('.jira-crm-confirm-dialog-overlay');
+            if (overlay) {
+              overlay.remove();
+            }
+            
+            // 刷新頁面以顯示新添加的評論（強制重新載入，清除快取）
+            setTimeout(() => {
+              window.location.reload(true);
+            }, 500); // 延遲 500ms 確保 API 請求完成
+          } else {
+            const errorMsg = (response && response.error) || '附加評論失敗，請稍後再試';
+            throw new Error(errorMsg);
+          }
+        } catch (err) {
+          error('附加評論時發生錯誤:', err);
+          appendBtn.disabled = false;
+          appendBtn.textContent = '附加至評論';
+          alert('附加評論失敗：\n\n' + err.message);
+        }
+      });
+
+      rightPanel.appendChild(appendBtn);
+
+      // 重新啟用查詢按鈕
+      if (queryBtn) queryBtn.disabled = false;
+      if (queryAndCommentBtn) queryAndCommentBtn.disabled = false;
+
+    } catch (err) {
+      error('查詢 CRM 資料時發生錯誤:', err);
+      
+      // 顯示錯誤訊息
+      resultArea.innerHTML = `
+        <div class="jira-crm-confirm-dialog-result-error">
+          <strong>查詢失敗</strong><br>
+          ${err.message}
+        </div>
+      `;
+
+      // 重新啟用查詢按鈕
+      if (queryBtn) queryBtn.disabled = false;
+      if (queryAndCommentBtn) queryAndCommentBtn.disabled = false;
+    }
+  }
+
+  // 執行實際的查詢（原本的 handleQueryClick 邏輯）
+  async function executeQuery(info) {
+    const button = document.getElementById('jira-crm-query-btn');
+    if (!button) return;
+
+    // 儲存原始狀態
+    const originalHTML = button.innerHTML;
+    const originalDisabled = button.disabled;
+
+    // 顯示載入狀態
+    button.disabled = true;
+    const iconImg = button.querySelector('.btn-icon-img');
+    if (iconImg) {
+      iconImg.style.opacity = '0.6';
+      iconImg.style.animation = 'spin 1s linear infinite';
+      iconImg.style.transformOrigin = 'center center';
+    } else {
+      button.innerHTML = '<img src="' + getExtensionURL('icons/icon48.png') + '" alt="載入中" class="btn-icon-img" style="opacity: 0.6; animation: spin 1s linear infinite; transform-origin: center center;">';
+    }
+
+    try {
+      // 使用傳入的資訊（從確認對話框）
+      const issueKey = info.issueKey;
+      const title = info.title;
+      const settings = info.settings;
+      const taxId = info.taxId;
+      const company = info.company || '未知公司';
+
+      if (!issueKey) {
+        throw new Error('無法取得 Issue Key，請確認您在 Issue 頁面');
+      }
+
+      if (!settings.jiraApiToken || !settings.jiraDomain) {
+        throw new Error('請先在擴充設定中設定 Jira API Token 和 Domain');
+      }
+
+      if (!taxId) {
+        throw new Error('無法取得統編。請確認：\n1. customfield_12722 欄位有正確的值\n2. 標題中包含公司名稱\n3. 已更新公司統編資訊列表');
+      }
+
+      log('開始查詢 CRM 資料，統編:', taxId, '公司名稱:', company);
+
+      // 透過 Background Script 呼叫 CRM API（使用混合方案處理 cookie）
+      const formatter = new CommentFormatter();
+
+      // 並行查詢三個 API（透過 background script）
+      log('開始並行查詢三個 CRM API...');
+      const [contactsResult, customerInfoResult, customRecordsResult] = await Promise.all([
+        chrome.runtime.sendMessage({
+          action: 'callCRMAPI',
+          data: {
+            method: 'getContacts',
+            companyName: company,
+            taxId: taxId
+          }
+        }).catch(err => {
+          log('聯絡人 API 查詢失敗:', err);
+          return { success: false, error: err.message };
+        }),
+        chrome.runtime.sendMessage({
+          action: 'callCRMAPI',
+          data: {
+            method: 'getCustomerInfo',
+            companyName: company,
+            taxId: taxId
+          }
+        }).catch(err => {
+          log('版更客戶 API 查詢失敗:', err);
+          return { success: false, error: err.message };
+        }),
+        chrome.runtime.sendMessage({
+          action: 'callCRMAPI',
+          data: {
+            method: 'getCustomRecords',
+            companyName: company,
+            taxId: taxId
+          }
+        }).catch(err => {
+          log('客製紀錄 API 查詢失敗:', err);
+          return { success: false, error: err.message };
+        })
+      ]);
+
+      // 提取結果
+      const contacts = contactsResult.success ? contactsResult.data : null;
+      const customerInfo = customerInfoResult.success ? customerInfoResult.data : null;
+      const customRecords = customRecordsResult.success ? customRecordsResult.data : null;
+
+      log('CRM API 查詢完成:', {
+        contacts: contacts ? (Array.isArray(contacts) ? contacts.length : 'object') : null,
+        customerInfo: customerInfo ? (Array.isArray(customerInfo) ? customerInfo.length : 'object') : null,
+        customRecords: customRecords ? (Array.isArray(customRecords) ? customRecords.length : 'object') : null
+      });
+
+      // 格式化資料
+      let markdown;
+      if (!contacts && !customerInfo && !customRecords) {
+        markdown = formatter.formatEmptyResult(company);
+      } else {
+        markdown = formatter.formatCRMData({
+          contacts,
+          customerInfo,
+          customRecords
+        });
+      }
+
+      log('格式化完成，Markdown 長度:', markdown.length);
+
+      // 發送格式化後的資料到 Background Service Worker 進行張貼
       const response = await chrome.runtime.sendMessage({
-        action: 'queryCRM',
+        action: 'addComment',
         data: {
           issueKey,
-          title,
-          company,
+          markdown,
           jiraApiToken: settings.jiraApiToken,
           jiraEmail: settings.jiraEmail,
           jiraDomain: settings.jiraDomain
@@ -544,31 +1862,14 @@
       });
 
       if (response && response.success) {
-        // 查詢成功 - 停止轉圈圈動畫
-        const iconImg = button.querySelector('.btn-icon-img');
-        if (iconImg) {
-          iconImg.style.opacity = '1';
-          iconImg.style.animation = '';
-          iconImg.style.transform = '';
-        } else {
-          button.innerHTML = '<img src="' + chrome.runtime.getURL('icons/icon48.png') + '" alt="查詢成功" class="btn-icon-img">';
-        }
-        // 移除底色變化，保持白色背景
-        
+        // 查詢成功並已附加評論 - 刷新頁面以顯示新添加的評論
+        log('✅ 評論已成功附加，準備刷新頁面');
         setTimeout(() => {
-          button.innerHTML = originalHTML;
-          button.disabled = originalDisabled;
-          // 清除動畫樣式
-          const icon = button.querySelector('.btn-icon-img');
-          if (icon) {
-            icon.style.animation = '';
-            icon.style.transform = '';
-            icon.style.opacity = '1';
-          }
-        }, 2000);
+          window.location.reload(true);
+        }, 500); // 延遲 500ms 確保 API 請求完成
       } else {
-        // 查詢失敗
-        const errorMsg = (response && response.error) || '查詢失敗，請稍後再試';
+        // 張貼失敗
+        const errorMsg = (response && response.error) || '張貼評論失敗，請稍後再試';
         throw new Error(errorMsg);
       }
     } catch (err) {
@@ -581,12 +1882,11 @@
         iconImg.style.animation = '';
         iconImg.style.transform = '';
       } else {
-        button.innerHTML = '<img src="' + chrome.runtime.getURL('icons/icon48.png') + '" alt="查詢失敗" class="btn-icon-img" style="opacity: 0.5;">';
+        button.innerHTML = '<img src="' + getExtensionURL('icons/icon48.png') + '" alt="查詢失敗" class="btn-icon-img" style="opacity: 0.5;">';
       }
-      // 移除底色變化，保持白色背景
       
       // 顯示警示訊息
-      alert('查詢 CRM 資料失敗：\n\n' + error.message + '\n\n請檢查：\n1. 擴充設定是否正確\n2. 網路連線是否正常\n3. Issue 標題或公司欄位是否有值');
+      alert('查詢 CRM 資料失敗：\n\n' + err.message + '\n\n請檢查：\n1. 擴充設定是否正確\n2. 網路連線是否正常\n3. Issue 標題或公司欄位是否有值');
       
       setTimeout(() => {
         button.innerHTML = originalHTML;
@@ -602,8 +1902,134 @@
     }
   }
 
+  // 全域變數：避免重複初始化和重複執行
+  let isInitialized = false;
+  let observerInstance = null;
+  let debounceTimer = null;
+  let lastCheckTime = 0;
+  const DEBOUNCE_DELAY = 300; // 防抖延遲（毫秒）
+  const THROTTLE_DELAY = 1000; // 節流延遲（毫秒）
+
+  // 防抖函數
+  function debounce(func, delay) {
+    return function(...args) {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => func.apply(this, args), delay);
+    };
+  }
+
+  // 節流函數
+  function throttle(func, delay) {
+    let lastCall = 0;
+    return function(...args) {
+      const now = Date.now();
+      if (now - lastCall >= delay) {
+        lastCall = now;
+        func.apply(this, args);
+      }
+    };
+  }
+
+  // 檢查並建立按鈕（使用防抖）
+  const debouncedCreateButton = debounce(() => {
+    if (!isIssuePage()) {
+      return;
+    }
+    
+    const existingBtn = document.getElementById('jira-crm-query-btn');
+    
+    // 更嚴格的按鈕存在性檢查
+    if (existingBtn) {
+      // 檢查按鈕是否真的在 DOM 中且可見
+      const isInDOM = document.contains(existingBtn);
+      const isVisible = existingBtn.offsetParent !== null || 
+                       window.getComputedStyle(existingBtn).display !== 'none';
+      const hasParent = existingBtn.parentElement !== null;
+      
+      if (isInDOM && hasParent && isVisible) {
+        // 按鈕存在且可見，檢查是否在正確位置
+        const topToolbar = findTopToolbar();
+        const issueHeaderActions = findIssueHeaderActions();
+        const modalHeader = findModalHeader();
+        
+        // 檢查按鈕父元素的穩定性
+        const parentElement = existingBtn.parentElement;
+        const isParentStable = parentElement && 
+                               parentElement.isConnected && 
+                               (parentElement === topToolbar || 
+                                parentElement === issueHeaderActions || 
+                                parentElement === modalHeader ||
+                                parentElement.contains(topToolbar) ||
+                                parentElement.contains(issueHeaderActions) ||
+                                parentElement.contains(modalHeader));
+        
+        const isInCorrectPosition = (
+          (topToolbar && topToolbar.contains(existingBtn) && topToolbar.isConnected) ||
+          (issueHeaderActions && issueHeaderActions.contains(existingBtn) && issueHeaderActions.isConnected) ||
+          (modalHeader && modalHeader.contains(existingBtn) && modalHeader.isConnected)
+        );
+        
+        if (isInCorrectPosition && isParentStable) {
+          // 按鈕在正確位置且父元素穩定，不需要重新建立
+          log('✅ 按鈕已存在且在正確位置，跳過建立');
+          return;
+        }
+        
+        // 如果頂部工具欄存在且可用，嘗試移動按鈕
+        if (topToolbar && topToolbar.isConnected && !topToolbar.contains(existingBtn)) {
+          log('頂部工具欄存在且可用，移動按鈕到頂部工具欄');
+          // 檢查頂部工具欄是否真的可以插入按鈕
+          const canInsert = topToolbar.querySelector('button, [role="button"], a, [data-testid*="button"]') ||
+                           topToolbar.children.length > 0;
+          if (canInsert) {
+            existingBtn.remove();
+            // 使用 setTimeout 確保 DOM 更新完成
+            setTimeout(() => {
+              createQueryButton();
+            }, 100);
+            return;
+          }
+        }
+        
+        // 如果按鈕不在正確位置，但父元素穩定，可能只是位置不對，嘗試移動
+        if (!isInCorrectPosition && isParentStable) {
+          log('按鈕不在正確位置但父元素穩定，嘗試重新定位');
+          // 不立即移除，先嘗試找到正確位置
+          const targetContainer = topToolbar || issueHeaderActions || modalHeader;
+          if (targetContainer && targetContainer.isConnected) {
+            existingBtn.remove();
+            setTimeout(() => {
+              createQueryButton();
+            }, 50);
+            return;
+          }
+        }
+      } else {
+        // 按鈕不在 DOM 中或不可見，移除舊引用
+        log('按鈕不在 DOM 中或不可見，移除舊引用');
+        if (existingBtn.parentElement) {
+          existingBtn.remove();
+        }
+      }
+    }
+    
+    // 確保按鈕不存在後再建立
+    setTimeout(() => {
+      const checkBtn = document.getElementById('jira-crm-query-btn');
+      if (!checkBtn || !document.contains(checkBtn)) {
+        createQueryButton();
+      }
+    }, 50);
+  }, DEBOUNCE_DELAY);
+
   // 初始化
   function init() {
+    // 避免重複初始化
+    if (isInitialized) {
+      log('⚠️ 已經初始化，跳過');
+      return;
+    }
+    
     log('🚀 Content Script 已載入');
     log('📍 當前 URL:', window.location.href);
     log('📄 是否為 Issue 頁面:', isIssuePage());
@@ -613,169 +2039,180 @@
       return;
     }
 
+    isInitialized = true;
+
     // 等待一下讓頁面完全載入（Dashboard 模式需要更長時間）
-    const delay = window.location.pathname.includes('/boards/') || window.location.pathname.includes('/jira/software/') ? 2000 : 1500;
+    // 檢查是否為 Dashboard 模式以決定延遲時間（添加錯誤處理）
+    let isDashboardModeForDelay = false;
+    try {
+      if (window.location && window.location.pathname) {
+        isDashboardModeForDelay = window.location.pathname.includes('/boards/') || 
+                                  window.location.pathname.includes('/jira/software/');
+      }
+    } catch (err) {
+      log('檢查 Dashboard 模式時發生錯誤（已忽略）:', err);
+      isDashboardModeForDelay = false; // 預設為非 Dashboard 模式
+    }
+    const delay = isDashboardModeForDelay ? 2000 : 1500;
     setTimeout(() => {
       log('⏳ 等待頁面載入完成，準備建立按鈕...');
       createQueryButton();
     }, delay);
     
-    // Dashboard 模式：額外監聽 modal 開啟
-    if (window.location.pathname.includes('/boards/') || window.location.pathname.includes('/jira/software/')) {
-      // 使用 MutationObserver 監聽 modal 開啟
-      const modalObserver = new MutationObserver((mutations) => {
-        // 檢查是否有新的 modal 元素出現
-        let modalAppeared = false;
-        for (const mutation of mutations) {
-          if (mutation.addedNodes.length > 0) {
-            for (const node of mutation.addedNodes) {
-              if (node.nodeType === 1) { // Element node
-                // 檢查是否為 modal 相關元素
-                if (node.matches && (
-                  node.matches('[role="dialog"]') ||
-                  node.matches('[data-testid*="issue-view"]') ||
-                  node.matches('[data-testid*="issue.views"]') ||
-                  node.querySelector('[role="dialog"]') ||
-                  node.querySelector('[data-testid*="issue-view"]')
-                )) {
-                  modalAppeared = true;
-                  break;
-                }
-              }
-            }
-            if (modalAppeared) break;
-          }
-        }
-        
-        if (modalAppeared || isIssuePage()) {
-          const existingBtn = document.getElementById('jira-crm-query-btn');
-          // 檢查按鈕是否存在且在正確位置（modal 標題列）
-          const modalHeader = findModalHeader();
-          if (modalHeader && (!existingBtn || !modalHeader.contains(existingBtn))) {
-            log('Dashboard modal 開啟，建立按鈕到標題列...');
-            setTimeout(() => {
-              createQueryButton();
-            }, 800); // 增加延遲以確保 modal 完全載入
-          } else if (!existingBtn || !document.contains(existingBtn)) {
-            log('Dashboard modal 開啟，建立按鈕...');
-            setTimeout(() => {
-              createQueryButton();
-            }, 800);
-          }
-        }
-      });
+    // 統一的 MutationObserver（合併所有觀察器，減少效能影響）
+    let lastUrl = location.href;
+    let lastIssueKey = getIssueKey();
+    let lastHash = window.location.hash;
+    
+    // 使用節流來限制檢查頻率
+    const throttledCheck = throttle(() => {
+      const now = Date.now();
+      if (now - lastCheckTime < THROTTLE_DELAY) {
+        return;
+      }
+      lastCheckTime = now;
       
-      modalObserver.observe(document.body, {
-        childList: true,
-        subtree: true
-      });
-    }
-
-    // 使用 MutationObserver 監聽 DOM 變化，確保按鈕在重新渲染後仍然存在
-    const observer = new MutationObserver((mutations) => {
-      // 檢查是否為 Issue 頁面
       if (!isIssuePage()) {
         return;
       }
       
-      // 檢查按鈕是否還在 DOM 中
-      const button = document.getElementById('jira-crm-query-btn');
-      if (!button || !document.contains(button)) {
-        // 按鈕被移除了，重新建立
-        log('⚠️ 按鈕被移除，重新建立中...');
-        createQueryButton();
-      } else {
-        // 檢查 copy link 按鈕是否還在，如果不在則重新插入
-        const copyLinkResult = findCopyLinkButton();
-        if (copyLinkResult && copyLinkResult.button && copyLinkResult.parent) {
-          const copyLinkButton = copyLinkResult.button;
-          if (!copyLinkResult.parent.contains(button)) {
-            // copy link 按鈕存在但我們的按鈕不在同一容器，重新插入
-            log('⚠️ copy link 按鈕容器變化，重新插入按鈕...');
-            button.remove();
-            createQueryButton();
-          }
-        } else if (!copyLinkResult && button.parentElement) {
-          // copy link 按鈕消失了，但我們的按鈕還在，檢查是否在正確位置
-          const rightSidebarActionArea = findRightSidebarActionArea();
-          if (rightSidebarActionArea && !rightSidebarActionArea.contains(button)) {
-            log('⚠️ copy link 按鈕消失，重新插入到右側欄位...');
-            button.remove();
-            createQueryButton();
-          }
-        }
-      }
-    });
-
-    // 開始觀察整個文件樹的變化
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: false
-    });
-
-    // 監聽 URL 變化（Jira 使用 SPA）
-    let lastUrl = location.href;
-    let lastIssueKey = getIssueKey();
+      debouncedCreateButton();
+    }, THROTTLE_DELAY);
     
-    const urlObserver = new MutationObserver(() => {
-      const url = location.href;
-      const currentIssueKey = getIssueKey();
+    // 單一 MutationObserver 處理所有變化
+    observerInstance = new MutationObserver((mutations) => {
+      if (!isIssuePage()) {
+        return;
+      }
+      
+      let shouldCheck = false;
       
       // 檢查 URL 或 Issue Key 是否變化
-      if (url !== lastUrl || currentIssueKey !== lastIssueKey) {
-        lastUrl = url;
+      const currentUrl = location.href;
+      const currentIssueKey = getIssueKey();
+      const currentHash = window.location.hash;
+      
+      if (currentUrl !== lastUrl || currentIssueKey !== lastIssueKey || currentHash !== lastHash) {
+        lastUrl = currentUrl;
         lastIssueKey = currentIssueKey;
+        lastHash = currentHash;
+        shouldCheck = true;
+        log('URL/Issue Key/Hash 變化，準備檢查按鈕...');
+      }
+      
+      // 檢查是否有相關的 DOM 變化
+      for (const mutation of mutations) {
+        // 只檢查新增的節點（減少檢查次數）
+        if (mutation.addedNodes.length > 0) {
+          for (const node of mutation.addedNodes) {
+            if (node.nodeType === 1) { // Element node
+              // 忽略我們自己插入的按鈕
+              if (node.id === 'jira-crm-query-btn' || node.querySelector && node.querySelector('#jira-crm-query-btn')) {
+                continue;
+              }
+              
+              // 檢查是否為相關元素（使用更精確的選擇器）
+              if (node.matches && (
+                node.matches('[role="dialog"]') ||
+                node.matches('[data-testid*="issue-header"]') ||
+                node.matches('[data-testid*="issue-header-actions"]') ||
+                node.matches('[data-testid*="issue-view"]') ||
+                node.matches('[data-testid*="issue.views"]')
+              )) {
+                shouldCheck = true;
+                break;
+              }
+              
+              // 檢查是否包含相關元素
+              if (node.querySelector && (
+                node.querySelector('[role="dialog"]') ||
+                node.querySelector('[data-testid*="issue-header"]') ||
+                node.querySelector('[data-testid*="issue-header-actions"]')
+              )) {
+                shouldCheck = true;
+                break;
+              }
+            }
+          }
+          if (shouldCheck) break;
+        }
         
-        if (isIssuePage()) {
-          log('URL 或 Issue Key 變化，重新建立按鈕...', currentIssueKey);
-          setTimeout(() => {
-            createQueryButton();
-          }, 500);
-        } else {
-          // 不在 Issue 頁面，移除按鈕
-          const button = document.getElementById('jira-crm-query-btn');
-          if (button) {
-            button.remove();
+        // 檢查是否有節點被移除（但忽略我們自己的按鈕被移除的情況）
+        if (mutation.removedNodes.length > 0) {
+          for (const node of mutation.removedNodes) {
+            if (node.nodeType === 1 && node.id === 'jira-crm-query-btn') {
+              // 我們的按鈕被移除了，需要重新建立
+              shouldCheck = true;
+              break;
+            }
+          }
+        }
+        
+        // 只檢查標題列相關的屬性變化
+        if (mutation.type === 'attributes' && mutation.target) {
+          const target = mutation.target;
+          if (target.matches && (
+            target.matches('[data-testid*="issue-header"]') ||
+            target.matches('[data-testid*="issue-header-actions"]')
+          )) {
+            shouldCheck = true;
+            break;
           }
         }
       }
-    });
-
-    // 監聽 URL 變化（透過觀察 location 或使用 popstate）
-    urlObserver.observe(document, { 
-      subtree: true, 
-      childList: true 
-    });
-
-    // 也監聽 popstate 事件（瀏覽器前進/後退）
-    window.addEventListener('popstate', () => {
-      if (isIssuePage()) {
-        setTimeout(() => {
-          createQueryButton();
-        }, 500);
+      
+      if (shouldCheck) {
+        throttledCheck();
       }
     });
-
-    // 定期檢查（作為備用機制）
-    setInterval(() => {
-      if (isIssuePage()) {
-        const button = document.getElementById('jira-crm-query-btn');
-        if (!button || !document.contains(button)) {
-          log('定期檢查：按鈕不存在，重新建立...');
-          createQueryButton();
-        }
+    
+    // 只監聽必要的變化（減少監聽範圍）
+    let isDashboardMode = false;
+    try {
+      if (window.location && window.location.pathname) {
+        isDashboardMode = window.location.pathname.includes('/boards/') || 
+                         window.location.pathname.includes('/jira/software/');
       }
-    }, 2000);
+    } catch (err) {
+      log('檢查 Dashboard 模式時發生錯誤（已忽略）:', err);
+      isDashboardMode = false; // 預設為非 Dashboard 模式
+    }
+    
+    if (isDashboardMode) {
+      // Dashboard 模式：監聽整個 body（因為 modal 可能在任何地方）
+      observerInstance.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'data-testid'] // 只監聽必要的屬性
+      });
+    } else {
+      // 一般模式：只監聽 body 的直接子元素變化（減少監聽範圍）
+      observerInstance.observe(document.body, {
+        childList: true,
+        subtree: false, // 不監聽子樹，減少效能影響
+        attributes: false
+      });
+    }
+    
+    // 監聽 URL 變化事件（使用事件監聽器，比 MutationObserver 更高效）
+    window.addEventListener('hashchange', debouncedCreateButton);
+    window.addEventListener('popstate', debouncedCreateButton);
+
+    // 注意：MutationObserver 已經在上面統一處理，這裡不需要額外的觀察器
   }
 
-  // 等待 DOM 載入完成後啟動
+  // 等待 DOM 載入完成後啟動（避免重複初始化）
   function startInit() {
+    if (isInitialized) {
+      return;
+    }
+    
     log('🔧 準備初始化，readyState:', document.readyState);
     
     if (document.readyState === 'loading') {
       log('⏳ 等待 DOMContentLoaded...');
-      document.addEventListener('DOMContentLoaded', init);
+      document.addEventListener('DOMContentLoaded', init, { once: true });
     } else {
       log('✅ DOM 已載入，直接啟動');
       // DOM 已經載入完成，直接啟動
@@ -786,25 +2223,14 @@
   // 立即啟動（不等待）
   startInit();
   
-  // 也監聽 DOMContentLoaded（以防萬一）
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-      log('📦 DOMContentLoaded 事件觸發');
-      setTimeout(init, 500);
-    });
-  }
-  
-  // 監聽頁面完全載入
-  window.addEventListener('load', () => {
-    log('📦 window.load 事件觸發');
-    setTimeout(init, 500);
-  });
-  
-  // 在頁面可見時也嘗試初始化（處理 SPA 路由）
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && isIssuePage()) {
+  // 監聽頁面可見性變化（處理 SPA 路由，使用防抖）
+  document.addEventListener('visibilitychange', debounce(() => {
+    if (!document.hidden && isIssuePage() && !isInitialized) {
       log('👁️ 頁面變為可見，檢查按鈕...');
-      setTimeout(init, 500);
+      init();
+    } else if (!document.hidden && isIssuePage()) {
+      // 如果已經初始化，只檢查按鈕是否存在
+      debouncedCreateButton();
     }
-  });
+  }, DEBOUNCE_DELAY));
 })();

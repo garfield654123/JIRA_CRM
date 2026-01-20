@@ -25,16 +25,17 @@
     }
 
     .left-panel {
-      flex: 1;
+      flex: 0 0 380px;
       min-width: 0;
       background: white;
       border-radius: 8px;
-      padding: 24px;
+      padding: 20px;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     }
 
     .middle-panel {
-      flex: 0 0 400px;
+      flex: 1;
+      min-width: 0;
       background: white;
       border-radius: 8px;
       padding: 24px;
@@ -46,7 +47,8 @@
     }
 
     .right-panel {
-      flex: 0 0 450px;
+      flex: 1;
+      min-width: 0;
       background: white;
       border-radius: 8px;
       padding: 24px;
@@ -62,10 +64,15 @@
         flex-wrap: wrap;
       }
 
+      .left-panel {
+        flex: 0 0 100%;
+        max-width: 100%;
+      }
+
       .middle-panel,
       .right-panel {
         flex: 1;
-        min-width: 350px;
+        min-width: 400px;
       }
     }
 
@@ -84,13 +91,20 @@
 
     h1 {
       margin-top: 0;
+      margin-bottom: 16px;
       color: #172B4D;
-      font-size: 24px;
+      font-size: 20px;
       font-weight: 600;
     }
 
+    .left-panel h2 {
+      font-size: 18px;
+      margin-top: 20px;
+      margin-bottom: 12px;
+    }
+
     .form-group {
-      margin-bottom: 20px;
+      margin-bottom: 16px;
     }
 
     label {
@@ -207,20 +221,21 @@
 
     /* 區塊樣式 */
     .section {
-      margin-top: 0;
+      margin-top: 16px;
     }
 
     .section h2 {
-      margin: 0 0 8px 0;
+      margin: 0 0 6px 0;
       color: #172B4D;
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 600;
     }
 
     .section-desc {
-      margin: 0 0 16px 0;
+      margin: 0 0 12px 0;
       color: #6B778C;
-      font-size: 14px;
+      font-size: 12px;
+      line-height: 1.4;
     }
 
     /* 統計資訊區塊 */
@@ -502,10 +517,20 @@
       </div>
 
       <div class="form-group">
-        <label for="companyFieldId">公司欄位 ID（選填）</label>
-        <input type="text" id="companyFieldId" placeholder="例如: customfield_10001">
+        <label for="proxyServerUrl">代理伺服器 URL（推薦）</label>
+        <input type="text" id="proxyServerUrl" placeholder="http://localhost:5000" required>
         <div class="help-text">
-          如果留空，系統會嘗試自動偵測「公司」相關欄位。您可以在 Jira Issue 頁面查看欄位的 data-testid 或 ID 屬性。
+          使用 Python 後端代理伺服器來處理 CRM API 呼叫（解決 cookie 認證問題）
+          <br><strong>必須設定此項目才能查詢 CRM 資料</strong>
+          <br>請先啟動代理伺服器：<code>py server\crm_proxy_server.py</code>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="companyFieldId">公司欄位 ID（選填）</label>
+        <input type="text" id="companyFieldId" placeholder="customfield_12722">
+        <div class="help-text">
+          預設值：customfield_12722。如果留空，系統會使用預設值 customfield_12722，並優先從此欄位抓取公司資訊。
         </div>
       </div>
 
@@ -732,23 +757,23 @@
         </div>
 
         <div id="crmResultContent" style="display: none;">
-          <!-- FAE 工程師 -->
+          <!-- 主要聯絡人 -->
           <div id="crmFAESection" style="margin-bottom: 20px; display: none;">
             <h3 style="margin: 0 0 12px 0; color: #172B4D; font-size: 16px; font-weight: 600;">
-              👤 FAE 工程師
+              👤 主要聯絡人
             </h3>
             <div id="crmFAEList" style="background: #FAFBFC; border: 1px solid #DFE1E6; border-radius: 4px; padding: 12px; font-size: 13px;">
-              <!-- FAE 工程師列表 -->
+              <!-- 主要聯絡人列表 -->
             </div>
           </div>
 
-          <!-- 客製維運負責 CS -->
+          <!-- 相關人員資訊（從版更客戶 API） -->
           <div id="crmCSSection" style="margin-bottom: 20px; display: none;">
             <h3 style="margin: 0 0 12px 0; color: #172B4D; font-size: 16px; font-weight: 600;">
-              🛠️ 客製維運負責 CS
+              👥 相關人員資訊
             </h3>
             <div id="crmCSInfo" style="background: #FAFBFC; border: 1px solid #DFE1E6; border-radius: 4px; padding: 12px; font-size: 13px;">
-              <!-- CS 資訊 -->
+              <!-- 人員資訊（FAE、客製、客製維運、客服顧問） -->
             </div>
           </div>
 

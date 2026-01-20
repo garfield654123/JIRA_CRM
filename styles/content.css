@@ -97,3 +97,507 @@
   z-index: 1000;
   position: relative;
 }
+
+/* 頂部工具欄中的按鈕樣式 */
+[data-testid*="issue-view-foundation"] .jira-crm-btn,
+[data-testid*="issue-header"] [data-testid*="toolbar"] .jira-crm-btn,
+[data-testid*="issue-header"] [data-testid*="actions"] .jira-crm-btn,
+.aui-page-header-actions .jira-crm-btn {
+  margin-left: 8px;
+  margin-right: 0;
+  height: 32px;
+  width: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+/* CRM 查詢確認對話框 */
+.jira-crm-confirm-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  z-index: 10000;
+  min-width: 800px;
+  max-width: 1200px;
+  width: 90vw;
+  max-height: 85vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+}
+
+.jira-crm-confirm-dialog-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 9999;
+}
+
+.jira-crm-confirm-dialog-header {
+  padding: 20px 24px;
+  border-bottom: 1px solid #DFE1E6;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.jira-crm-confirm-dialog-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #172B4D;
+  margin: 0;
+}
+
+.jira-crm-confirm-dialog-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: #6B778C;
+  cursor: pointer;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: background-color 0.2s;
+}
+
+.jira-crm-confirm-dialog-close:hover {
+  background-color: #F4F5F7;
+  color: #172B4D;
+}
+
+.jira-crm-confirm-dialog-body {
+  padding: 24px;
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  gap: 24px;
+}
+
+.jira-crm-confirm-dialog-left {
+  flex: 0 0 400px;
+  overflow-y: auto;
+  padding-right: 12px;
+}
+
+.jira-crm-confirm-dialog-right {
+  flex: 1;
+  border-left: 1px solid #DFE1E6;
+  padding-left: 24px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0; /* 允許 flex 子元素縮小 */
+}
+
+.jira-crm-confirm-dialog-result-area {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0; /* 允許縮小 */
+  max-height: 500px; /* 固定最大高度 */
+}
+
+.jira-crm-confirm-dialog-result-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #6B778C;
+  font-style: italic;
+  text-align: center;
+  padding: 40px;
+}
+
+.jira-crm-confirm-dialog-result-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #0052CC;
+  padding: 40px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jira-crm-confirm-dialog-result-loading-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #F4F5F7;
+  border-top-color: #0052CC;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.jira-crm-confirm-dialog-result-content {
+  color: #172B4D;
+  line-height: 1.6;
+}
+
+.jira-crm-confirm-dialog-result-content h1 {
+  font-size: 24px;
+  font-weight: 600;
+  margin: 16px 0 12px 0;
+  color: #172B4D;
+}
+
+.jira-crm-confirm-dialog-result-content h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 16px 0 12px 0;
+  color: #172B4D;
+}
+
+.jira-crm-confirm-dialog-result-content h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 12px 0 8px 0;
+  color: #172B4D;
+}
+
+.jira-crm-confirm-dialog-result-content p {
+  margin: 8px 0;
+}
+
+.jira-crm-confirm-dialog-result-content strong {
+  font-weight: 600;
+}
+
+.jira-crm-confirm-dialog-result-content em {
+  font-style: italic;
+}
+
+.jira-crm-confirm-dialog-result-content hr {
+  border: none;
+  border-top: 1px solid #DFE1E6;
+  margin: 16px 0;
+}
+
+.jira-crm-markdown-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 14px;
+  table-layout: fixed; /* 固定表格佈局，讓欄位寬度平均分配 */
+}
+
+.jira-crm-markdown-table th {
+  background-color: #F4F5F7;
+  font-weight: 600;
+  text-align: left;
+  padding: 8px 12px;
+  border: 1px solid #DFE1E6;
+  color: #172B4D;
+  width: auto; /* 讓每個欄位平均分配寬度 */
+}
+
+.jira-crm-markdown-table td {
+  padding: 8px 12px;
+  border: 1px solid #DFE1E6;
+  color: #42526E;
+  word-wrap: break-word; /* 允許長文字換行 */
+  overflow-wrap: break-word; /* 確保長文字能正確換行 */
+}
+
+.jira-crm-markdown-table tr:nth-child(even) {
+  background-color: #FAFBFC;
+}
+
+.jira-crm-markdown-table tr:hover {
+  background-color: #F4F5F7;
+}
+
+.jira-crm-confirm-dialog-result-error {
+  color: #DE350B;
+  background: #FFEBE6;
+  border: 1px solid #FF8F73;
+  border-radius: 4px;
+  padding: 16px;
+  margin-top: 12px;
+}
+
+.jira-crm-confirm-dialog-append-btn {
+  margin-top: 16px;
+  padding: 10px 20px;
+  background: #0052CC;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  align-self: flex-start;
+}
+
+.jira-crm-confirm-dialog-append-btn:hover {
+  background: #0065FF;
+}
+
+.jira-crm-confirm-dialog-append-btn:disabled {
+  background: #DFE1E6;
+  color: #6B778C;
+  cursor: not-allowed;
+}
+
+.jira-crm-confirm-dialog-section {
+  margin-bottom: 20px;
+}
+
+.jira-crm-confirm-dialog-section:last-child {
+  margin-bottom: 0;
+}
+
+.jira-crm-confirm-dialog-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #172B4D;
+  margin-bottom: 8px;
+  display: block;
+}
+
+.jira-crm-confirm-dialog-value {
+  font-size: 14px;
+  color: #42526E;
+  padding: 8px 12px;
+  background: #F4F5F7;
+  border-radius: 4px;
+  word-break: break-word;
+}
+
+.jira-crm-confirm-dialog-value.empty {
+  color: #6B778C;
+  font-style: italic;
+}
+
+.jira-crm-confirm-dialog-list {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid #DFE1E6;
+  border-radius: 4px;
+  background: #F4F5F7;
+}
+
+.jira-crm-confirm-dialog-list-item {
+  padding: 8px 12px;
+  border-bottom: 1px solid #DFE1E6;
+  font-size: 14px;
+  color: #42526E;
+}
+
+.jira-crm-confirm-dialog-list-item:last-child {
+  border-bottom: none;
+}
+
+.jira-crm-confirm-dialog-list-item.selected {
+  background: #E3FCEF;
+  color: #006644;
+  font-weight: 500;
+}
+
+.jira-crm-confirm-dialog-footer {
+  padding: 16px 24px;
+  border-top: 1px solid #DFE1E6;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.jira-crm-confirm-dialog-btn {
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: background-color 0.2s;
+}
+
+.jira-crm-confirm-dialog-btn-cancel {
+  background: #F4F5F7;
+  color: #42526E;
+}
+
+.jira-crm-confirm-dialog-btn-cancel:hover {
+  background: #EBECF0;
+}
+
+.jira-crm-confirm-dialog-btn-confirm {
+  background: #0052CC;
+  color: white;
+}
+
+.jira-crm-confirm-dialog-btn-confirm:hover {
+  background: #0065FF;
+}
+
+.jira-crm-confirm-dialog-btn-confirm:disabled {
+  background: #DFE1E6;
+  color: #6B778C;
+  cursor: not-allowed;
+}
+
+.jira-crm-confirm-dialog-btn-query {
+  background: #0052CC;
+  color: white;
+}
+
+.jira-crm-confirm-dialog-btn-query:hover {
+  background: #0065FF;
+}
+
+.jira-crm-confirm-dialog-btn-query:disabled {
+  background: #DFE1E6;
+  color: #6B778C;
+  cursor: not-allowed;
+}
+
+.jira-crm-confirm-dialog-btn-query-and-comment {
+  background: #36B37E;
+  color: white;
+}
+
+.jira-crm-confirm-dialog-btn-query-and-comment:hover {
+  background: #57D9A3;
+}
+
+.jira-crm-confirm-dialog-btn-query-and-comment:disabled {
+  background: #DFE1E6;
+  color: #6B778C;
+  cursor: not-allowed;
+}
+
+/* 搜尋框樣式 */
+.jira-crm-confirm-dialog-search {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14px;
+  border: 1px solid #DFE1E6;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #172B4D;
+  box-sizing: border-box;
+  transition: border-color 0.2s;
+  margin-top: 8px;
+}
+
+.jira-crm-confirm-dialog-search:focus {
+  outline: none;
+  border-color: #0052CC;
+  box-shadow: 0 0 0 2px rgba(0, 82, 204, 0.1);
+}
+
+.jira-crm-confirm-dialog-search::placeholder {
+  color: #6B778C;
+}
+
+/* 搜尋結果容器 */
+.jira-crm-confirm-dialog-search-results {
+  margin-top: 12px;
+  min-height: 20px;
+}
+
+.jira-crm-confirm-dialog-search-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jira-crm-confirm-dialog-search-result-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  background: #F4F5F7;
+  border: 1px solid #DFE1E6;
+  border-radius: 4px;
+  transition: all 0.2s;
+}
+
+.jira-crm-confirm-dialog-search-result-item:hover {
+  background: #EBECF0;
+  border-color: #0052CC;
+}
+
+.jira-crm-confirm-dialog-search-result-text {
+  font-size: 14px;
+  color: #172B4D;
+  flex: 1;
+}
+
+.jira-crm-confirm-dialog-search-result-btn {
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  background: #0052CC;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  flex-shrink: 0;
+}
+
+.jira-crm-confirm-dialog-search-result-btn:hover {
+  background: #0065FF;
+}
+
+.jira-crm-confirm-dialog-search-result-btn:active {
+  background: #0040A3;
+}
+
+.jira-crm-confirm-dialog-search-no-results {
+  padding: 12px;
+  text-align: center;
+  color: #6B778C;
+  font-size: 14px;
+  font-style: italic;
+  background: #F4F5F7;
+  border-radius: 4px;
+}
+
+/* 最終選擇區域 */
+.jira-crm-confirm-dialog-final-selection {
+  margin-top: 8px;
+}
+
+.jira-crm-confirm-dialog-final-selection .jira-crm-confirm-dialog-value {
+  background: #E3FCEF;
+  border: 1px solid #ABF5D1;
+  color: #006644;
+  padding: 12px;
+  line-height: 1.6;
+}
+
+.jira-crm-confirm-dialog-final-selection .jira-crm-confirm-dialog-value strong {
+  font-weight: 600;
+  color: #006644;
+}
+
+.jira-crm-confirm-dialog-final-selection .jira-crm-confirm-dialog-value.empty {
+  background: #FFEBE6;
+  border: 1px solid #FF8F73;
+  color: #DE350B;
+}
+
+/* 錯誤訊息樣式 */
+.jira-crm-confirm-dialog-error {
+  color: #DE350B;
+  margin-top: 12px;
+  padding: 8px 12px;
+  background-color: #FFEBE6;
+  border-radius: 4px;
+  font-size: 14px;
+  border: 1px solid #FF8F73;
+}

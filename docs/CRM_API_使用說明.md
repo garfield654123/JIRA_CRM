@@ -49,6 +49,7 @@ Content-Type: application/json
 
 - **路徑（Explorer 模式）**：`/explorer/HA-CRM%20%E8%81%AF%E7%B5%A1%E4%BA%BA`
 - **路徑（REST API 模式）**：`/api/ha-crm/contact/get-specific-ha-contacts`
+- **完整 URL**：`https://promgr.pro.104dc.com/promgr/api/ha-crm/contact/get-specific-ha-contacts`
 - **方法**：`POST`
 - **說明**：查詢 HA-CRM 系統中的聯絡人資料
 
@@ -157,19 +158,71 @@ Content-Type: application/json
 
 成功回應（200 OK）：
 
+回應格式為兩層包裝格式 `{"code": 200, "data": {"invoice": "...", "haProductNo": 1, "options": [...], "data": [實際資料]}}`，實際資料在 `data.data` 陣列中：
+
+**完整回應格式：**
+
+```json
+{
+  "code": 200,
+  "data": {
+    "invoice": "51712072",
+    "haProductNo": 1,
+    "options": [1, 2, 3],
+    "data": [
+      {
+        "mdmKey": "1710000001377186",
+        "companyName": "星宇航空股份有限公司",
+        "contacts": [
+          {
+            "name": "黃斐嬋",
+            "email": "ritahuang@starlux-airlines.com",
+            "emailSecond": "",
+            "remark": ""
+          },
+          {
+            "name": "楊凱雰",
+            "email": "stiffanyyang@starlux-airlines.com",
+            "emailSecond": "",
+            "remark": ""
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**實際資料陣列（需要從 `data.data` 提取）：**
+
 ```json
 [
   {
-    "id": "聯絡人ID",
-    "name": "聯絡人姓名",
-    "email": "email@example.com",
-    "phone": "02-12345678",
-    "title": "職稱",
-    "company": "公司名稱",
-    "taxId": "80161908"
+    "mdmKey": "1710000001377186",
+    "companyName": "星宇航空股份有限公司",
+    "contacts": [
+      {
+        "name": "黃斐嬋",
+        "email": "ritahuang@starlux-airlines.com",
+        "emailSecond": "",
+        "remark": ""
+      },
+      {
+        "name": "楊凱雰",
+        "email": "stiffanyyang@starlux-airlines.com",
+        "emailSecond": "",
+        "remark": ""
+      }
+    ]
   }
 ]
 ```
+
+**注意事項：**
+- 回應使用兩層包裝格式（`wrapped_level: 2`）
+- 實際聯絡人資料在 `data.data` 陣列中
+- 每個元素包含 `mdmKey`、`companyName` 和 `contacts` 陣列
+- `contacts` 陣列中的每個物件包含 `name`、`email`、`emailSecond`、`remark` 欄位
 
 ---
 
@@ -181,6 +234,7 @@ Content-Type: application/json
 
 - **路徑（Explorer 模式）**：`/explorer/HA-CRM%20%E7%89%88%E6%9B%B4%E5%AE%A2%E6%88%B6`
 - **路徑（REST API 模式）**：`/api/ha-crm/customer-update/get-customer-updates`
+- **完整 URL**：`https://promgr.pro.104dc.com/promgr/api/ha-crm/customer-update/get-customer-updates`
 - **方法**：`POST`
 - **說明**：查詢版更客戶的詳細資訊，包含負責人、CS 資訊、版更狀態等
 
@@ -218,7 +272,42 @@ Content-Type: application/json
 
 成功回應（200 OK）：
 
-回應格式為包裝格式 `{"code": 200, "data": [實際資料]}`，實際資料在 `data` 陣列中：
+回應格式為兩層包裝格式 `{"code": 200, "data": {"invoice": "...", "data": [實際資料]}}`，實際資料在 `data.data` 陣列中：
+
+**完整回應格式：**
+
+```json
+{
+  "code": 200,
+  "data": {
+    "invoice": "51712072",
+    "data": [
+      {
+        "mdmKey": "1710000001377186",
+        "companyName": "星宇航空股份有限公司",
+        "productCodeId": 1,
+        "productCodeName": "eHRMS",
+        "versionUpdateStatus": 1,
+        "versionUpdateStatusName": "1-要版更",
+        "maExpireDate": "2026/08/30",
+        "sales": "0656 陳璧君 6108",
+        "spConsultant": null,
+        "importationConsultant": "0349 張卉婕 6128",
+        "customerServiceConsultant": null,
+        "faeContact": "2176 辜士育 6132",
+        "installationEnvironment": 1,
+        "installationEnvironmentDesc": "AP、DB分開",
+        "saContact": "2431 黃文昱 NA",
+        "updateVersionContact": "2431 黃文昱 NA",
+        "operationContact": null,
+        "formContact": null
+      }
+    ]
+  }
+}
+```
+
+**實際資料陣列（需要從 `data.data` 提取）：**
 
 ```json
 [
@@ -255,6 +344,7 @@ Content-Type: application/json
 
 - **路徑（Explorer 模式）**：`/explorer/HA-CRM%20%E5%AE%A2%E8%A3%BD%E7%B4%80%E9%8C%84`
 - **路徑（REST API 模式）**：`/api/ha-crm/customize-record/get-customize-records`
+- **完整 URL**：`https://promgr.pro.104dc.com/promgr/api/ha-crm/customize-record/get-customize-records`
 - **方法**：`POST`
 - **說明**：查詢客戶的客製化程式開發紀錄
 
@@ -292,7 +382,46 @@ Content-Type: application/json
 
 成功回應（200 OK）：
 
-回應格式為包裝格式 `{"code": 200, "data": [實際資料]}`，實際資料在 `data` 陣列中：
+回應格式為兩層包裝格式 `{"code": 200, "data": {"invoice": "...", "data": [實際資料]}}`，實際資料在 `data.data` 陣列中：
+
+**完整回應格式：**
+
+```json
+{
+  "code": 200,
+  "data": {
+    "invoice": "51712072",
+    "data": [
+      {
+        "mdmKey": "1710000001377186",
+        "companyName": "星宇航空股份有限公司",
+        "productCodeId": 1,
+        "productCodeName": "eHRMS",
+        "requests": [
+          {
+            "customizeClassId": "9 M2002 薪資報表",
+            "customizeSubClassId": "36 M2002-E 薪資袋",
+            "require": "E-mail台灣電子薪資袋",
+            "details": [
+              {
+                "content": "E-mail台灣電子薪資袋",
+                "evalEngId": "-1",
+                "date": 1534299682000,
+                "customizeWay": "外掛",
+                "programName": "ZZ_COMMON_Pay_Rpt.dll、eHRMS\\Plugin\\COMMON\\Salary_PDF_Mail\\*.*",
+                "customizeDescript": "E-mail台灣電子薪資袋關閉\r\n明細畫面\r\n公司\t\r\n產品線\t\r\n客制大類\t\r\n客制小類\t\r\n客制功能\t\r\nE-mail台灣電子薪資袋\r\n客制修改方式\t\r\n元件/網頁名稱\t\r\nZZ_COMMON_Pay_Rpt.dll、eHRMS\\Plugin\\COMMON\\Salary_PDF_Mail\\*.*\r\n客制說明",
+                "remark": ""
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**實際資料陣列（需要從 `data.data` 提取）：**
 
 ```json
 [
@@ -322,6 +451,12 @@ Content-Type: application/json
   }
 ]
 ```
+
+**注意事項：**
+- 回應使用兩層包裝格式（`wrapped_level: 2`）
+- 實際客製紀錄資料在 `data.data` 陣列中
+- 每個元素包含 `mdmKey`、`companyName`、`productCodeId`、`productCodeName` 和 `requests` 陣列
+- `requests` 陣列中的每個物件包含 `customizeClassId`、`customizeSubClassId`、`require` 和 `details` 陣列
 
 ---
 
@@ -374,11 +509,14 @@ Content-Type: application/json
 ```
 
 ⚠️ **注意**：所有 API 端點現在都使用 POST 請求，但請求參數格式不同：
-- **聯絡人 API**：需要 `invoice`、`haProductNo`、`options`
-- **版更客戶 API**：只需要 `invoice`（端點：`/api/ha-crm/customer-update/get-customer-updates`）
-- **客製紀錄 API**：只需要 `invoice`（端點：`/api/ha-crm/customize-record/get-customize-records`）
+- **聯絡人 API**：需要 `invoice`、`haProductNo`、`options`（端點：`/api/ha-crm/contact/get-specific-ha-contacts`，完整 URL：`https://promgr.pro.104dc.com/promgr/api/ha-crm/contact/get-specific-ha-contacts`）
+- **版更客戶 API**：只需要 `invoice`（端點：`/api/ha-crm/customer-update/get-customer-updates`，完整 URL：`https://promgr.pro.104dc.com/promgr/api/ha-crm/customer-update/get-customer-updates`）
+- **客製紀錄 API**：只需要 `invoice`（端點：`/api/ha-crm/customize-record/get-customize-records`，完整 URL：`https://promgr.pro.104dc.com/promgr/api/ha-crm/customize-record/get-customize-records`）
 
-⚠️ **回應格式**：所有 API 都使用包裝格式 `{"code": 200, "data": {...}}`，實際資料在 `data` 欄位中。聯絡人 API 的資料結構為 `{"code": 200, "data": {"invoice": "...", "data": [實際資料]}}`，需要進一步提取 `data.data`。
+⚠️ **回應格式**：所有 API 都使用兩層包裝格式 `{"code": 200, "data": {"invoice": "...", "data": [實際資料]}}`，實際資料在 `data.data` 陣列中（`wrapped_level: 2`）：
+- **聯絡人 API**：資料結構為 `{"code": 200, "data": {"invoice": "...", "haProductNo": 1, "options": [...], "data": [實際資料]}}`，需要提取 `data.data`，metadata 包含 `invoice`、`haProductNo`、`options`
+- **版更客戶 API**：資料結構為 `{"code": 200, "data": {"invoice": "...", "data": [實際資料]}}`，需要提取 `data.data`，metadata 包含 `invoice`
+- **客製紀錄 API**：資料結構為 `{"code": 200, "data": {"invoice": "...", "data": [實際資料]}}`，需要提取 `data.data`，metadata 包含 `invoice`
 
 ---
 
