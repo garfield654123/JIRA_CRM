@@ -140,7 +140,8 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.5);
-  z-index: 9999;
+  z-index: 9999 !important; /* Dashboard 模式下確保 overlay 在上層 */
+  pointer-events: auto; /* 確保可以接收點擊事件 */
 }
 
 .jira-crm-confirm-dialog-header {
@@ -191,6 +192,9 @@
   flex: 0 0 400px;
   overflow-y: auto;
   padding-right: 12px;
+  position: relative;
+  z-index: 1; /* 確保左側面板在上層 */
+  pointer-events: auto; /* 確保可以接收點擊事件 */
 }
 
 .jira-crm-confirm-dialog-right {
@@ -353,6 +357,8 @@
 
 .jira-crm-confirm-dialog-section {
   margin-bottom: 20px;
+  position: relative;
+  pointer-events: auto; /* 確保區塊可以接收點擊事件 */
 }
 
 .jira-crm-confirm-dialog-section:last-child {
@@ -490,6 +496,12 @@
   box-sizing: border-box;
   transition: border-color 0.2s;
   margin-top: 8px;
+  position: relative;
+  z-index: 10001 !important; /* 確保輸入框在對話框之上，Dashboard 模式下也能使用 */
+  pointer-events: auto !important; /* 確保可以接收點擊事件 */
+  cursor: text !important; /* 確保游標顯示為文字輸入 */
+  -webkit-user-select: text !important; /* 允許選擇文字 */
+  user-select: text !important;
 }
 
 .jira-crm-confirm-dialog-search:focus {

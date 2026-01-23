@@ -1187,6 +1187,61 @@
     searchInput.type = 'text';
     searchInput.className = 'jira-crm-confirm-dialog-search';
     searchInput.placeholder = '輸入公司名稱或統編進行搜尋...';
+    searchInput.tabIndex = 0; // 確保可以被 focus
+    searchInput.setAttribute('autocomplete', 'off'); // 關閉自動完成，避免干擾
+    searchInput.disabled = false; // 明確設定為不禁用，確保搜尋框永遠可用
+    
+    // Dashboard 模式下加強樣式保護
+    searchInput.style.zIndex = '10001';
+    searchInput.style.pointerEvents = 'auto';
+    searchInput.style.cursor = 'text';
+    searchInput.style.position = 'relative';
+    
+    // 確保輸入框可以正常接收點擊和輸入事件
+    searchInput.addEventListener('mousedown', (e) => {
+      e.stopPropagation(); // 阻止事件冒泡，避免被 overlay 攔截
+      e.preventDefault(); // 防止預設行為干擾
+      // 確保輸入框不會被禁用
+      if (searchInput.disabled) {
+        searchInput.disabled = false;
+      }
+      // 確保樣式正確
+      searchInput.style.pointerEvents = 'auto';
+      searchInput.style.zIndex = '10001';
+      searchInput.focus(); // 立即 focus
+    }, true); // 使用 capture phase 確保優先處理
+    
+    searchInput.addEventListener('click', (e) => {
+      e.stopPropagation(); // 阻止事件冒泡
+      e.preventDefault(); // 防止預設行為干擾
+      // 確保輸入框不會被禁用
+      if (searchInput.disabled) {
+        searchInput.disabled = false;
+      }
+      // 確保樣式正確
+      searchInput.style.pointerEvents = 'auto';
+      searchInput.style.zIndex = '10001';
+      searchInput.focus(); // 確保 focus
+    }, true); // 使用 capture phase 確保優先處理
+    
+    // 監聽輸入事件，確保輸入框不會被意外禁用
+    searchInput.addEventListener('input', (e) => {
+      // 確保輸入框不會被禁用
+      if (searchInput.disabled) {
+        searchInput.disabled = false;
+      }
+      // 確保樣式正確
+      searchInput.style.pointerEvents = 'auto';
+      searchInput.style.zIndex = '10001';
+    });
+    
+    // 監聽 focus 事件，確保輸入框可以正常 focus
+    searchInput.addEventListener('focus', (e) => {
+      e.stopPropagation();
+      // 確保樣式正確
+      searchInput.style.pointerEvents = 'auto';
+      searchInput.style.zIndex = '10001';
+    }, true);
     
     const searchResultsContainer = document.createElement('div');
     searchResultsContainer.className = 'jira-crm-confirm-dialog-search-results';
@@ -1196,13 +1251,32 @@
     
     // 儲存最終選擇的公司資料
     let selectedCompany = null;
-    let confirmBtnRef = null; // 將在 footer 建立後設定
+    let queryBtnRef = null; // 查詢按鈕引用
+    let queryAndCommentBtnRef = null; // 查詢並附加至評論按鈕引用
     
-    // 更新最終選擇顯示
+    // 更新最終選擇顯示和按鈕狀態
     function updateFinalSelection() {
       const finalTaxId = selectedCompany ? selectedCompany.taxId : info.taxId;
       const finalCompany = selectedCompany ? selectedCompany.companyName : info.company;
       
+      // 確保搜尋輸入框永遠不會被禁用
+      if (searchInput && searchInput.disabled) {
+        searchInput.disabled = false;
+      }
+      
+      // 確保按鈕引用存在（防止 Dashboard 模式下的時序問題）
+      if (!queryBtnRef || !queryAndCommentBtnRef) {
+        // 嘗試重新取得按鈕引用
+        const footer = dialog.querySelector('.jira-crm-confirm-dialog-footer');
+        if (footer) {
+          const btn1 = footer.querySelector('.jira-crm-confirm-dialog-btn-query');
+          const btn2 = footer.querySelector('.jira-crm-confirm-dialog-btn-query-and-comment');
+          if (btn1) queryBtnRef = btn1;
+          if (btn2) queryAndCommentBtnRef = btn2;
+        }
+      }
+      
+      // 更新最終選擇顯示
       if (finalTaxId) {
         finalSelectionContainer.innerHTML = `
           <label class="jira-crm-confirm-dialog-label">最終選擇</label>
@@ -1211,16 +1285,26 @@
             <strong>公司名稱：</strong>${finalCompany || '未知'}
           </div>
         `;
-        if (confirmBtnRef) {
-          confirmBtnRef.disabled = false;
+        // 啟用兩個查詢按鈕（確保按鈕存在且可操作）
+        if (queryBtnRef && queryBtnRef.parentElement) {
+          queryBtnRef.disabled = false;
+          queryBtnRef.removeAttribute('disabled'); // 同時移除 disabled 屬性
+        }
+        if (queryAndCommentBtnRef && queryAndCommentBtnRef.parentElement) {
+          queryAndCommentBtnRef.disabled = false;
+          queryAndCommentBtnRef.removeAttribute('disabled'); // 同時移除 disabled 屬性
         }
       } else {
         finalSelectionContainer.innerHTML = `
           <label class="jira-crm-confirm-dialog-label">最終選擇</label>
           <div class="jira-crm-confirm-dialog-value empty">請選擇或輸入統編</div>
         `;
-        if (confirmBtnRef) {
-          confirmBtnRef.disabled = true;
+        // 停用兩個查詢按鈕（但搜尋框保持可用）
+        if (queryBtnRef && queryBtnRef.parentElement) {
+          queryBtnRef.disabled = true;
+        }
+        if (queryAndCommentBtnRef && queryAndCommentBtnRef.parentElement) {
+          queryAndCommentBtnRef.disabled = true;
         }
       }
     }
@@ -1261,6 +1345,14 @@
         const selectBtn = resultItem.querySelector('.jira-crm-confirm-dialog-search-result-btn');
         selectBtn.addEventListener('click', () => {
           selectedCompany = item;
+          // 確保按鈕引用存在後再更新
+          if (!queryBtnRef || !queryAndCommentBtnRef) {
+            const footer = dialog.querySelector('.jira-crm-confirm-dialog-footer');
+            if (footer) {
+              queryBtnRef = footer.querySelector('.jira-crm-confirm-dialog-btn-query');
+              queryAndCommentBtnRef = footer.querySelector('.jira-crm-confirm-dialog-btn-query-and-comment');
+            }
+          }
           updateFinalSelection();
           searchInput.value = '';
           searchResultsContainer.innerHTML = '';
@@ -1274,12 +1366,17 @@
     
     // 防抖搜尋
     let searchTimeout = null;
-    searchInput.addEventListener('input', (e) => {
+    const originalInputHandler = (e) => {
+      // 確保輸入框不會被禁用
+      if (searchInput.disabled) {
+        searchInput.disabled = false;
+      }
       clearTimeout(searchTimeout);
       searchTimeout = setTimeout(() => {
         searchCompanies(e.target.value);
       }, 300);
-    });
+    };
+    searchInput.addEventListener('input', originalInputHandler);
     
     // 最終選擇區域（放在最上方）
     const finalSelectionSection = document.createElement('div');
@@ -1320,8 +1417,26 @@
     const queryBtn = footer.querySelector('.jira-crm-confirm-dialog-btn-query');
     const queryAndCommentBtn = footer.querySelector('.jira-crm-confirm-dialog-btn-query-and-comment');
     
+    // 確保按鈕元素存在（防止 Dashboard 模式下的時序問題）
+    if (!queryBtn || !queryAndCommentBtn) {
+      error('無法找到查詢按鈕元素，請重新開啟對話框');
+      overlay.remove();
+      return overlay;
+    }
+    
     // 設定按鈕引用，以便 updateFinalSelection 可以使用
-    confirmBtnRef = queryBtn; // 用於啟用/停用查詢按鈕
+    queryBtnRef = queryBtn; // 用於啟用/停用查詢按鈕
+    queryAndCommentBtnRef = queryAndCommentBtn; // 用於啟用/停用查詢並附加至評論按鈕
+    
+    // 確保按鈕引用已正確設定後再更新狀態
+    const ensureButtonRefs = () => {
+      if (!queryBtnRef) {
+        queryBtnRef = queryBtn;
+      }
+      if (!queryAndCommentBtnRef) {
+        queryAndCommentBtnRef = queryAndCommentBtn;
+      }
+    };
     
     const closeDialog = () => {
       overlay.remove();
@@ -1330,19 +1445,44 @@
     closeBtn.addEventListener('click', closeDialog);
     cancelBtn.addEventListener('click', closeDialog);
     overlay.addEventListener('click', (e) => {
+      // 只關閉對話框當點擊的是 overlay 本身，而不是對話框內的任何元素
+      // 特別要排除輸入框和其他可互動元素
       if (e.target === overlay) {
         closeDialog();
       }
     });
     
+    // 確保對話框內的點擊事件不會關閉對話框
+    dialog.addEventListener('click', (e) => {
+      e.stopPropagation(); // 阻止事件冒泡到 overlay
+    });
+    
+    // 確保按鈕引用已設定
+    ensureButtonRefs();
+    
     // 初始化最終選擇顯示（需要在按鈕建立之後）
     updateFinalSelection();
+    
+    // 在 Dashboard 模式下，可能需要額外的延遲來確保 DOM 完全渲染
+    // 再次檢查並更新按鈕狀態（防止時序問題）
+    setTimeout(() => {
+      ensureButtonRefs();
+      updateFinalSelection();
+    }, 100);
     
     // 儲存查詢結果（用於附加至評論）
     let queryResult = null;
     
     // 查詢按鈕事件（在對話框中執行查詢並顯示結果）
     queryBtn.addEventListener('click', async () => {
+      // 確保按鈕引用正確（防止 Dashboard 模式下的問題）
+      if (!queryBtnRef) {
+        queryBtnRef = queryBtn;
+      }
+      if (!queryAndCommentBtnRef) {
+        queryAndCommentBtnRef = queryAndCommentBtn;
+      }
+      
       // 取得最終選擇的公司資料（可能從搜尋結果中選擇）
       const finalTaxId = selectedCompany ? selectedCompany.taxId : info.taxId;
       const finalCompany = selectedCompany ? selectedCompany.companyName : info.company;
@@ -1378,6 +1518,14 @@
     
     // 查詢並附加至評論按鈕事件
     queryAndCommentBtn.addEventListener('click', async () => {
+      // 確保按鈕引用正確（防止 Dashboard 模式下的問題）
+      if (!queryBtnRef) {
+        queryBtnRef = queryBtn;
+      }
+      if (!queryAndCommentBtnRef) {
+        queryAndCommentBtnRef = queryAndCommentBtn;
+      }
+      
       // 取得最終選擇的公司資料
       const finalTaxId = selectedCompany ? selectedCompany.taxId : info.taxId;
       const finalCompany = selectedCompany ? selectedCompany.companyName : info.company;
@@ -1422,6 +1570,71 @@
     document.addEventListener('keydown', handleEsc);
     
     document.body.appendChild(overlay);
+    
+    // 對話框開啟後，自動 focus 到搜尋輸入框（使用 setTimeout 確保 DOM 已完全渲染）
+    setTimeout(() => {
+      try {
+        // 確保搜尋輸入框永遠不會被禁用
+        if (searchInput.disabled) {
+          searchInput.disabled = false;
+        }
+        
+        // Dashboard 模式下加強樣式保護
+        searchInput.style.zIndex = '10001';
+        searchInput.style.pointerEvents = 'auto';
+        searchInput.style.cursor = 'text';
+        searchInput.style.position = 'relative';
+        searchInput.removeAttribute('readonly');
+        searchInput.removeAttribute('disabled');
+        
+        // 確保按鈕引用已正確設定（防止 Dashboard 模式下的時序問題）
+        if (!queryBtnRef || !queryAndCommentBtnRef) {
+          const footer = dialog.querySelector('.jira-crm-confirm-dialog-footer');
+          if (footer) {
+            queryBtnRef = footer.querySelector('.jira-crm-confirm-dialog-btn-query');
+            queryAndCommentBtnRef = footer.querySelector('.jira-crm-confirm-dialog-btn-query-and-comment');
+            // 重新更新按鈕狀態
+            updateFinalSelection();
+          }
+        }
+        
+        // 確保對話框和 overlay 的樣式正確（Dashboard 模式）
+        overlay.style.zIndex = '9999';
+        overlay.style.pointerEvents = 'auto';
+        dialog.style.zIndex = '10000';
+        dialog.style.pointerEvents = 'auto';
+        
+        searchInput.focus();
+        // 如果 focus 失敗，嘗試再次 focus（可能是因為動畫或其他原因）
+        if (document.activeElement !== searchInput) {
+          setTimeout(() => {
+            // 再次確保搜尋輸入框不會被禁用
+            if (searchInput.disabled) {
+              searchInput.disabled = false;
+            }
+            // 再次確保樣式正確
+            searchInput.style.zIndex = '10001';
+            searchInput.style.pointerEvents = 'auto';
+            searchInput.style.cursor = 'text';
+            searchInput.removeAttribute('readonly');
+            searchInput.removeAttribute('disabled');
+            
+            // 再次確保按鈕狀態正確
+            if (!queryBtnRef || !queryAndCommentBtnRef) {
+              const footer = dialog.querySelector('.jira-crm-confirm-dialog-footer');
+              if (footer) {
+                queryBtnRef = footer.querySelector('.jira-crm-confirm-dialog-btn-query');
+                queryAndCommentBtnRef = footer.querySelector('.jira-crm-confirm-dialog-btn-query-and-comment');
+                updateFinalSelection();
+              }
+            }
+            searchInput.focus();
+          }, 100);
+        }
+      } catch (err) {
+        log('自動 focus 搜尋輸入框失敗:', err);
+      }
+    }, 100);
     
     return overlay;
   }
