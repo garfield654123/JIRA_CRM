@@ -10,6 +10,34 @@
   const error = (...args) => {
     console.error('%c[Jira CRM ERROR]', 'background: #DE350B; color: white; padding: 2px 6px; border-radius: 3px; font-weight: bold;', ...args);
   };
+  
+  // Debug log 函數：同時輸出到 console 和儲存到 chrome.storage
+  const debugLog = async (location, message, data, hypothesisId) => {
+    const logEntry = {
+      location,
+      message,
+      data,
+      hypothesisId,
+      timestamp: Date.now(),
+      sessionId: 'debug-session',
+      runId: 'run1'
+    };
+    // 輸出到 console
+    console.log('%c[DEBUG]', 'background: #36B37E; color: white; padding: 2px 6px; border-radius: 3px; font-weight: bold;', logEntry);
+    // 儲存到 chrome.storage.local
+    try {
+      const result = await chrome.storage.local.get('debugLogs');
+      const logs = result.debugLogs || [];
+      logs.push(logEntry);
+      // 只保留最近 100 筆 log
+      if (logs.length > 100) {
+        logs.shift();
+      }
+      await chrome.storage.local.set({ debugLogs: logs });
+    } catch (err) {
+      console.error('Failed to save debug log:', err);
+    }
+  };
 
   // 安全地取得擴充資源 URL（處理 Dashboard 模式下的 iframe 環境）
   function getExtensionURL(path) {
@@ -70,25 +98,51 @@
       return false; // 如果無法取得 URL 資訊，預設為非 Issue 頁面
     }
     
+    // 檢查是否為 Dashboard 模式
+    const isDashboardMode = pathname.includes('/boards/') || pathname.includes('/jira/software/');
+    
+    // 在 Dashboard 模式下，如果 URL 包含 selectedIssue 參數，立即返回 true（不等待 modal 完全載入）
+    if (isDashboardMode && (search.includes('selectedIssue=') || hash.includes('selectedIssue='))) {
+      log('Dashboard 模式：URL 包含 selectedIssue 參數，立即返回 true');
+      return true;
+    }
+    
     // 檢查 URL 格式（包含 Dashboard 頁面）
     const isUrlMatch = pathname.includes('/browse/') || 
                        search.includes('selectedIssue=') || 
                        hash.includes('selectedIssue=') ||
                        // Dashboard 頁面（即使沒有 selectedIssue，也可能有 Issue modal）
-                       pathname.includes('/boards/') ||
-                       pathname.includes('/jira/software/');
+                       isDashboardMode;
     
     if (isUrlMatch) {
-      // 如果是 Dashboard 頁面，檢查是否有 Issue modal 或側邊欄開啟
-      if (pathname.includes('/boards/') || pathname.includes('/jira/software/')) {
-        // 檢查是否有 Issue modal/側邊欄
-        const hasIssueModal = document.querySelector('[data-testid*="issue-view"], [data-testid*="issue.views"], [role="dialog"]:has([data-testid*="issue"]), .issue-view');
-        if (hasIssueModal || search.includes('selectedIssue=') || hash.includes('selectedIssue=')) {
-          log('偵測到 Dashboard 頁面中的 Issue');
+      // 如果是 Dashboard 頁面，更積極地檢查 Issue modal
+      if (isDashboardMode) {
+        // 優先檢查 URL 參數（最快）
+        if (search.includes('selectedIssue=') || hash.includes('selectedIssue=')) {
+          log('Dashboard 模式：URL 包含 selectedIssue，返回 true');
           return true;
         }
-        // Dashboard 頁面本身也應該顯示按鈕（當有 selectedIssue 時）
-        return search.includes('selectedIssue=') || hash.includes('selectedIssue=');
+        
+        // 檢查是否有 Issue modal/側邊欄（使用多種選擇器）
+        const hasIssueModal = document.querySelector('[data-testid*="issue-view"], [data-testid*="issue.views"], [role="dialog"], .issue-view') ||
+                             document.querySelector('[role="dialog"] [data-testid*="issue"]') ||
+                             document.querySelector('[data-testid*="issue-header"]');
+        
+        if (hasIssueModal) {
+          log('Dashboard 模式：偵測到 Issue modal/側邊欄');
+          return true;
+        }
+        
+        // 檢查 dialog 內是否有 Issue 相關元素
+        const dialogs = document.querySelectorAll('[role="dialog"]');
+        for (const dialog of dialogs) {
+          const hasIssueContent = dialog.querySelector('[data-testid*="issue"]') ||
+                                 dialog.textContent?.match(/[A-Z]+-\d+/);
+          if (hasIssueContent) {
+            log('Dashboard 模式：dialog 內包含 Issue 內容');
+            return true;
+          }
+        }
       }
       return true;
     }
@@ -97,7 +151,7 @@
     const issueModalSelectors = [
       '[data-testid*="issue-view"]',
       '[data-testid*="issue.views"]',
-      '[role="dialog"]:has([data-testid*="issue"])',
+      '[role="dialog"]',
       '.issue-view',
       '.jira-issue-view'
     ];
@@ -107,7 +161,9 @@
       if (element) {
         // 檢查是否包含 Issue Key 格式的內容
         const issueKeyMatch = element.textContent?.match(/[A-Z]+-\d+/);
-        if (issueKeyMatch) {
+        // 或者檢查是否包含 Issue 相關的 data-testid
+        const hasIssueTestId = element.querySelector('[data-testid*="issue"]');
+        if (issueKeyMatch || hasIssueTestId) {
           log('偵測到 Dashboard modal/側邊欄中的 Issue');
           return true;
         }
@@ -734,10 +790,16 @@
     // 檢查按鈕是否已存在
     const existingBtn = document.getElementById('jira-crm-query-btn');
     if (existingBtn && existingBtn.parentElement && document.contains(existingBtn)) {
-      // 檢查按鈕是否在正確的位置（避免重複建立）
+      // 檢查按鈕是否在正確的位置（優先檢查頂部工具欄）
       const topToolbar = findTopToolbar();
       const issueHeaderActions = findIssueHeaderActions();
       const modalHeader = findModalHeader();
+      
+      // 優先檢查是否在頂部工具欄（最優先位置）
+      if (topToolbar && topToolbar.contains(existingBtn)) {
+        log('✅ 按鈕已存在且在頂部工具欄（正確位置），跳過建立');
+        return;
+      }
       
       const isInCorrectPosition = (
         (topToolbar && topToolbar.contains(existingBtn)) ||
@@ -745,23 +807,17 @@
         (modalHeader && modalHeader.contains(existingBtn))
       );
       
-      if (isInCorrectPosition) {
-        log('✅ 按鈕已存在且在正確位置，跳過建立');
-        log('按鈕位置詳情:', {
-          topToolbar: topToolbar ? '找到' : '未找到',
-          issueHeaderActions: issueHeaderActions ? '找到' : '未找到',
-          modalHeader: modalHeader ? '找到' : '未找到',
-          parentElement: existingBtn.parentElement?.tagName + ' ' + existingBtn.parentElement?.className
-        });
-        return; // 按鈕已存在且仍在 DOM 中，且在正確位置
-      } else {
+      if (isInCorrectPosition && !topToolbar) {
+        // 如果不在頂部工具欄，但頂部工具欄存在，則移動到頂部工具欄
+        if (topToolbar) {
+          log('⚠️ 按鈕不在頂部工具欄，移動到頂部工具欄');
+          existingBtn.remove();
+        } else {
+          log('✅ 按鈕已存在且在正確位置，跳過建立');
+          return;
+        }
+      } else if (!isInCorrectPosition) {
         log('⚠️ 按鈕已存在但不在正確位置，將重新建立');
-        log('按鈕目前位置:', {
-          parentElement: existingBtn.parentElement?.tagName + ' ' + existingBtn.parentElement?.className,
-          topToolbar: topToolbar ? '找到' : '未找到',
-          issueHeaderActions: issueHeaderActions ? '找到' : '未找到',
-          modalHeader: modalHeader ? '找到' : '未找到'
-        });
         existingBtn.remove();
       }
     }
@@ -792,6 +848,7 @@
     }
     
     let inserted = false;
+    let isFixedPosition = false; // 標記是否使用固定位置
     
     // 優先嘗試插入到頂部工具欄（麵包屑區域的最右側）
     log('尋找頂部工具欄（麵包屑區域）...');
@@ -869,26 +926,97 @@
     // Dashboard 模式：如果一般方法沒找到，嘗試尋找 Modal 標題列
     if (!inserted && isDashboardMode) {
       log('Dashboard 模式：尋找 Modal 標題列...');
-      const modalHeader = findModalHeader();
       
-      if (modalHeader) {
-        log('找到 Modal 標題列，插入按鈕:', modalHeader);
-        
-        // 確保容器使用 flexbox
-        const containerStyle = window.getComputedStyle(modalHeader);
-        if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
-          modalHeader.style.display = 'flex';
-          modalHeader.style.alignItems = 'center';
-          modalHeader.style.justifyContent = 'flex-end';
-          modalHeader.style.gap = '8px';
-        } else {
-          modalHeader.style.justifyContent = 'flex-end';
+      // 優先尋找 modal/dialog
+      const modalSelectors = [
+        '[role="dialog"]',
+        '[data-testid*="issue-view"]',
+        '[data-testid*="issue.views"]'
+      ];
+      
+      let modal = null;
+      for (const selector of modalSelectors) {
+        modal = document.querySelector(selector);
+        if (modal) {
+          log('Dashboard 模式：找到 modal:', selector);
+          break;
         }
+      }
+      
+      if (modal) {
+        // 嘗試尋找 modal header
+        const modalHeader = findModalHeader();
         
-        // 插入到標題列最右側
-        modalHeader.appendChild(button);
+        if (modalHeader) {
+          log('找到 Modal 標題列，插入按鈕:', modalHeader);
+          
+          // 確保容器使用 flexbox
+          const containerStyle = window.getComputedStyle(modalHeader);
+          if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
+            modalHeader.style.display = 'flex';
+            modalHeader.style.alignItems = 'center';
+            modalHeader.style.justifyContent = 'flex-end';
+            modalHeader.style.gap = '8px';
+          } else {
+            modalHeader.style.justifyContent = 'flex-end';
+          }
+          
+          // 插入到標題列最右側
+          modalHeader.appendChild(button);
+          inserted = true;
+          log('按鈕已插入到 Modal 標題列最右側');
+        } else {
+          // 如果找不到 header，嘗試在 modal 頂部插入
+          log('找不到 Modal 標題列，嘗試在 modal 頂部插入...');
+          
+          // 尋找 modal 內的操作區域
+          const actionArea = modal.querySelector('[data-testid*="header-actions"], [data-testid*="actions"], .header-actions, .action-buttons, [class*="Actions"]');
+          
+          if (actionArea) {
+            log('找到 Modal 操作區域，插入按鈕:', actionArea);
+            
+            // 確保容器使用 flexbox
+            const containerStyle = window.getComputedStyle(actionArea);
+            if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
+              actionArea.style.display = 'flex';
+              actionArea.style.alignItems = 'center';
+              actionArea.style.justifyContent = 'flex-end';
+              actionArea.style.gap = '8px';
+            } else {
+              actionArea.style.justifyContent = 'flex-end';
+            }
+            
+            actionArea.appendChild(button);
+            inserted = true;
+            log('按鈕已插入到 Modal 操作區域');
+          } else {
+            // 如果還是找不到，先插入到固定位置，等待 header 出現
+            log('Dashboard 模式：找不到合適的插入位置，先插入到固定位置');
+            button.style.position = 'fixed';
+            button.style.top = '80px';
+            button.style.right = '20px';
+            button.style.zIndex = '10000';
+            button.style.marginLeft = '0';
+            button.style.marginRight = '0';
+            document.body.appendChild(button);
+            inserted = true;
+            isFixedPosition = true;
+            log('按鈕已插入到固定位置，將等待 Modal header 出現後移動');
+          }
+        }
+      } else {
+        // 如果連 modal 都找不到，插入到固定位置
+        log('Dashboard 模式：找不到 modal，插入到固定位置');
+        button.style.position = 'fixed';
+        button.style.top = '80px';
+        button.style.right = '20px';
+        button.style.zIndex = '10000';
+        button.style.marginLeft = '0';
+        button.style.marginRight = '0';
+        document.body.appendChild(button);
         inserted = true;
-        log('按鈕已插入到 Modal 標題列最右側');
+        isFixedPosition = true;
+        log('按鈕已插入到固定位置，將等待 Modal 出現後移動');
       }
     }
     
@@ -919,15 +1047,19 @@
       }
     }
 
-    // 如果還是找不到，使用固定位置
+    // 如果還是找不到，使用固定位置（立即插入，不等頁面載入）
     if (!inserted) {
-      log('使用固定位置（右上角）');
+      log('使用固定位置（右上角）- 立即插入');
       button.style.position = 'fixed';
       button.style.top = '80px';
       button.style.right = '20px';
       button.style.zIndex = '10000';
+      button.style.marginLeft = '0';
+      button.style.marginRight = '0';
       document.body.appendChild(button);
       inserted = true;
+      isFixedPosition = true;
+      log('✅ 按鈕已插入到固定位置，將監聽頂部工具欄出現並自動移動');
     }
 
     // 綁定點擊事件
@@ -963,6 +1095,11 @@
     button.style.display = 'inline-flex';
     button.style.visibility = 'visible';
     button.style.opacity = '1';
+    
+    // 如果使用固定位置，設定標記以便 MutationObserver 監聽頂部工具欄出現
+    if (isFixedPosition) {
+      button.setAttribute('data-fixed-position', 'true');
+    }
   }
 
   // 處理查詢按鈕點擊
@@ -1111,7 +1248,12 @@
   }
 
   // 建立確認對話框
-  function createConfirmDialog(info) {
+  async function createConfirmDialog(info) {
+    // #region agent log
+    const isDashboardMode = window.location.pathname.includes('/boards/') || window.location.pathname.includes('/jira/software/');
+    await debugLog('content-script.js:1114', 'createConfirmDialog called', {isDashboardMode, url: window.location.href, pathname: window.location.pathname}, 'A');
+    // #endregion
+    
     const overlay = document.createElement('div');
     overlay.className = 'jira-crm-confirm-dialog-overlay';
     
@@ -1192,13 +1334,23 @@
     searchInput.disabled = false; // 明確設定為不禁用，確保搜尋框永遠可用
     
     // Dashboard 模式下加強樣式保護
-    searchInput.style.zIndex = '10001';
+    // 使用最大 z-index 值，確保在 Dashboard 模式下也能使用
+    searchInput.style.zIndex = '2147483647';
     searchInput.style.pointerEvents = 'auto';
     searchInput.style.cursor = 'text';
-    searchInput.style.position = 'relative';
+    searchInput.style.position = 'static'; // 使用 static 避免建立新的堆疊上下文
     
     // 確保輸入框可以正常接收點擊和輸入事件
     searchInput.addEventListener('mousedown', (e) => {
+      // #region agent log
+      debugLog('content-script.js:1201', 'Search input mousedown event', {
+        isDashboardMode,
+        eventType: e.type,
+        eventTarget: e.target.tagName,
+        eventCurrentTarget: e.currentTarget.tagName,
+        eventPhase: e.eventPhase
+      }, 'C');
+      // #endregion
       e.stopPropagation(); // 阻止事件冒泡，避免被 overlay 攔截
       e.preventDefault(); // 防止預設行為干擾
       // 確保輸入框不會被禁用
@@ -1207,11 +1359,21 @@
       }
       // 確保樣式正確
       searchInput.style.pointerEvents = 'auto';
-      searchInput.style.zIndex = '10001';
+      searchInput.style.zIndex = '2147483647';
+      searchInput.style.position = 'static'; // 使用 static 避免建立新的堆疊上下文
       searchInput.focus(); // 立即 focus
     }, true); // 使用 capture phase 確保優先處理
     
     searchInput.addEventListener('click', (e) => {
+      // #region agent log
+      debugLog('content-script.js:1214', 'Search input click event', {
+        isDashboardMode,
+        eventType: e.type,
+        eventTarget: e.target.tagName,
+        eventCurrentTarget: e.currentTarget.tagName,
+        eventPhase: e.eventPhase
+      }, 'C');
+      // #endregion
       e.stopPropagation(); // 阻止事件冒泡
       e.preventDefault(); // 防止預設行為干擾
       // 確保輸入框不會被禁用
@@ -1220,27 +1382,46 @@
       }
       // 確保樣式正確
       searchInput.style.pointerEvents = 'auto';
-      searchInput.style.zIndex = '10001';
+      searchInput.style.zIndex = '2147483647';
+      searchInput.style.position = 'static'; // 使用 static 避免建立新的堆疊上下文
       searchInput.focus(); // 確保 focus
     }, true); // 使用 capture phase 確保優先處理
     
     // 監聽輸入事件，確保輸入框不會被意外禁用
     searchInput.addEventListener('input', (e) => {
+      // #region agent log
+      debugLog('content-script.js:1231', 'Search input input event', {
+        isDashboardMode,
+        eventType: e.type,
+        value: e.target.value,
+        disabled: searchInput.disabled
+      }, 'C');
+      // #endregion
       // 確保輸入框不會被禁用
       if (searchInput.disabled) {
         searchInput.disabled = false;
       }
       // 確保樣式正確
       searchInput.style.pointerEvents = 'auto';
-      searchInput.style.zIndex = '10001';
+      searchInput.style.zIndex = '2147483647';
+      searchInput.style.position = 'static'; // 使用 static 避免建立新的堆疊上下文
     });
     
     // 監聽 focus 事件，確保輸入框可以正常 focus
     searchInput.addEventListener('focus', (e) => {
+      // #region agent log
+      debugLog('content-script.js:1238', 'Search input focus event', {
+        isDashboardMode,
+        eventType: e.type,
+        activeElement: document.activeElement?.tagName,
+        activeElementId: document.activeElement?.id
+      }, 'C');
+      // #endregion
       e.stopPropagation();
       // 確保樣式正確
       searchInput.style.pointerEvents = 'auto';
-      searchInput.style.zIndex = '10001';
+      searchInput.style.zIndex = '2147483647';
+      searchInput.style.position = 'static'; // 使用 static 避免建立新的堆疊上下文
     }, true);
     
     const searchResultsContainer = document.createElement('div');
@@ -1571,8 +1752,26 @@
     
     document.body.appendChild(overlay);
     
+    // #region agent log
+    const overlayRect = overlay.getBoundingClientRect();
+    const overlayComputedStyle = window.getComputedStyle(overlay);
+    const dialogRect = dialog.getBoundingClientRect();
+    const dialogComputedStyle = window.getComputedStyle(dialog);
+    await debugLog('content-script.js:1572', 'Dialog appended to DOM', {
+      isDashboardMode,
+      overlayZIndex: overlayComputedStyle.zIndex,
+      overlayPointerEvents: overlayComputedStyle.pointerEvents,
+      overlayPosition: overlayComputedStyle.position,
+      dialogZIndex: dialogComputedStyle.zIndex,
+      dialogPointerEvents: dialogComputedStyle.pointerEvents,
+      overlayParent: overlay.parentElement?.tagName,
+      overlayParentId: overlay.parentElement?.id,
+      overlayParentClass: overlay.parentElement?.className
+    }, 'A');
+    // #endregion
+    
     // 對話框開啟後，自動 focus 到搜尋輸入框（使用 setTimeout 確保 DOM 已完全渲染）
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
         // 確保搜尋輸入框永遠不會被禁用
         if (searchInput.disabled) {
@@ -1580,12 +1779,34 @@
         }
         
         // Dashboard 模式下加強樣式保護
-        searchInput.style.zIndex = '10001';
+        // 使用最大 z-index 值，確保在 Dashboard 模式下也能使用
+        searchInput.style.zIndex = '2147483647';
         searchInput.style.pointerEvents = 'auto';
         searchInput.style.cursor = 'text';
-        searchInput.style.position = 'relative';
+        searchInput.style.position = 'static'; // 使用 static 避免建立新的堆疊上下文
+        // 移除 isolation，因為 position: static 時不需要
         searchInput.removeAttribute('readonly');
         searchInput.removeAttribute('disabled');
+        
+        // #region agent log
+        const searchInputRect = searchInput.getBoundingClientRect();
+        const searchInputComputedStyle = window.getComputedStyle(searchInput);
+        const elementsAtPoint = document.elementsFromPoint(searchInputRect.left + searchInputRect.width / 2, searchInputRect.top + searchInputRect.height / 2);
+        await debugLog('content-script.js:1587', 'Search input styles applied', {
+          isDashboardMode,
+          searchInputZIndex: searchInputComputedStyle.zIndex,
+          searchInputPointerEvents: searchInputComputedStyle.pointerEvents,
+          searchInputDisabled: searchInput.disabled,
+          searchInputReadOnly: searchInput.readOnly,
+          searchInputRect: {left: searchInputRect.left, top: searchInputRect.top, width: searchInputRect.width, height: searchInputRect.height},
+          elementsAtPoint: elementsAtPoint.slice(0, 5).map(el => ({
+            tag: el.tagName,
+            id: el.id,
+            class: el.className,
+            zIndex: window.getComputedStyle(el).zIndex
+          }))
+        }, 'B');
+        // #endregion
         
         // 確保按鈕引用已正確設定（防止 Dashboard 模式下的時序問題）
         if (!queryBtnRef || !queryAndCommentBtnRef) {
@@ -1599,23 +1820,86 @@
         }
         
         // 確保對話框和 overlay 的樣式正確（Dashboard 模式）
-        overlay.style.zIndex = '9999';
+        // 使用最大 z-index 值，確保在 Dashboard 模式下也能顯示在最上層
+        overlay.style.zIndex = '2147483646';
         overlay.style.pointerEvents = 'auto';
-        dialog.style.zIndex = '10000';
+        dialog.style.zIndex = '2147483647';
         dialog.style.pointerEvents = 'auto';
         
+        // #region agent log
+        const overlayFinalStyle = window.getComputedStyle(overlay);
+        const dialogFinalStyle = window.getComputedStyle(dialog);
+        const searchInputFinalStyle = window.getComputedStyle(searchInput);
+        const parentChain = [];
+        let current = overlay.parentElement;
+        while (current && parentChain.length < 5) {
+          const parentStyle = window.getComputedStyle(current);
+          parentChain.push({
+            tag: current.tagName,
+            id: current.id,
+            class: current.className,
+            zIndex: parentStyle.zIndex,
+            pointerEvents: parentStyle.pointerEvents,
+            position: parentStyle.position
+          });
+          current = current.parentElement;
+        }
+        await debugLog('content-script.js:1602', 'Final styles after setTimeout', {
+          isDashboardMode,
+          overlayZIndex: overlayFinalStyle.zIndex,
+          overlayPointerEvents: overlayFinalStyle.pointerEvents,
+          dialogZIndex: dialogFinalStyle.zIndex,
+          dialogPointerEvents: dialogFinalStyle.pointerEvents,
+          searchInputZIndex: searchInputFinalStyle.zIndex,
+          searchInputPointerEvents: searchInputFinalStyle.pointerEvents,
+          parentChain
+        }, 'A');
+        // #endregion
+        
         searchInput.focus();
+        // #region agent log
+        const focusResult = document.activeElement === searchInput;
+        await debugLog('content-script.js:1607', 'First focus attempt result', {
+          isDashboardMode,
+          focusSuccess: focusResult,
+          activeElement: document.activeElement?.tagName,
+          activeElementId: document.activeElement?.id,
+          searchInputId: searchInput.id
+        }, 'D');
+        // #endregion
         // 如果 focus 失敗，嘗試再次 focus（可能是因為動畫或其他原因）
         if (document.activeElement !== searchInput) {
-          setTimeout(() => {
+          setTimeout(async () => {
+            // #region agent log
+            const elementsAtPoint2 = document.elementsFromPoint(searchInputRect.left + searchInputRect.width / 2, searchInputRect.top + searchInputRect.height / 2);
+            const topElement = elementsAtPoint2[0];
+            const topElementStyle = window.getComputedStyle(topElement);
+            await debugLog('content-script.js:1610', 'Focus failed, checking blocking elements', {
+              isDashboardMode,
+              topElementTag: topElement.tagName,
+              topElementId: topElement.id,
+              topElementClass: topElement.className,
+              topElementZIndex: topElementStyle.zIndex,
+              topElementPointerEvents: topElementStyle.pointerEvents,
+              topElementPosition: topElementStyle.position,
+              isSearchInput: topElement === searchInput,
+              elementsAtPoint: elementsAtPoint2.slice(0, 3).map(el => ({
+                tag: el.tagName,
+                id: el.id,
+                class: el.className,
+                zIndex: window.getComputedStyle(el).zIndex
+              }))
+            }, 'B');
+            // #endregion
             // 再次確保搜尋輸入框不會被禁用
             if (searchInput.disabled) {
               searchInput.disabled = false;
             }
             // 再次確保樣式正確
-            searchInput.style.zIndex = '10001';
+            searchInput.style.zIndex = '2147483647';
             searchInput.style.pointerEvents = 'auto';
             searchInput.style.cursor = 'text';
+            searchInput.style.position = 'static'; // 使用 static 避免建立新的堆疊上下文
             searchInput.removeAttribute('readonly');
             searchInput.removeAttribute('disabled');
             
@@ -1629,6 +1913,16 @@
               }
             }
             searchInput.focus();
+            // #region agent log
+            setTimeout(async () => {
+              await debugLog('content-script.js:1631', 'Second focus attempt result', {
+                isDashboardMode,
+                focusSuccess: document.activeElement === searchInput,
+                activeElement: document.activeElement?.tagName,
+                activeElementId: document.activeElement?.id
+              }, 'D');
+            }, 50);
+            // #endregion
           }, 100);
         }
       } catch (err) {
@@ -1963,16 +2257,33 @@
     const originalHTML = button.innerHTML;
     const originalDisabled = button.disabled;
 
-    // 顯示載入狀態
+    // 顯示載入狀態 - 確保動畫持續顯示
     button.disabled = true;
     const iconImg = button.querySelector('.btn-icon-img');
     if (iconImg) {
+      // 確保動畫持續顯示
       iconImg.style.opacity = '0.6';
       iconImg.style.animation = 'spin 1s linear infinite';
       iconImg.style.transformOrigin = 'center center';
+      iconImg.style.willChange = 'transform';
+      // 防止動畫被清除
+      iconImg.setAttribute('data-loading', 'true');
     } else {
-      button.innerHTML = '<img src="' + getExtensionURL('icons/icon48.png') + '" alt="載入中" class="btn-icon-img" style="opacity: 0.6; animation: spin 1s linear infinite; transform-origin: center center;">';
+      button.innerHTML = '<img src="' + getExtensionURL('icons/icon48.png') + '" alt="載入中" class="btn-icon-img" style="opacity: 0.6; animation: spin 1s linear infinite; transform-origin: center center; will-change: transform;" data-loading="true">';
     }
+
+    // 確保按鈕在整個查詢過程中保持載入狀態
+    const ensureLoadingState = () => {
+      const currentIcon = button.querySelector('.btn-icon-img');
+      if (currentIcon && !currentIcon.hasAttribute('data-loading')) {
+        currentIcon.style.opacity = '0.6';
+        currentIcon.style.animation = 'spin 1s linear infinite';
+        currentIcon.style.transformOrigin = 'center center';
+        currentIcon.style.willChange = 'transform';
+        currentIcon.setAttribute('data-loading', 'true');
+      }
+      button.disabled = true;
+    };
 
     try {
       // 使用傳入的資訊（從確認對話框）
@@ -2075,11 +2386,14 @@
       });
 
       if (response && response.success) {
-        // 查詢成功並已附加評論 - 刷新頁面以顯示新添加的評論
+        // 查詢成功並已附加評論 - 保持載入狀態直到頁面刷新
         log('✅ 評論已成功附加，準備刷新頁面');
+        // 確保載入狀態持續顯示直到頁面刷新
+        ensureLoadingState();
         setTimeout(() => {
           window.location.reload(true);
         }, 500); // 延遲 500ms 確保 API 請求完成
+        return; // 提前返回，不執行後續的錯誤處理
       } else {
         // 張貼失敗
         const errorMsg = (response && response.error) || '張貼評論失敗，請稍後再試';
@@ -2088,12 +2402,14 @@
     } catch (err) {
       error('查詢 CRM 資料失敗:', err);
       
-      // 顯示錯誤狀態 - 停止轉圈圈動畫
+      // 顯示錯誤狀態 - 停止轉圈圈動畫（只在錯誤時才清除）
       const iconImg = button.querySelector('.btn-icon-img');
       if (iconImg) {
         iconImg.style.opacity = '0.5';
         iconImg.style.animation = '';
         iconImg.style.transform = '';
+        iconImg.style.willChange = '';
+        iconImg.removeAttribute('data-loading');
       } else {
         button.innerHTML = '<img src="' + getExtensionURL('icons/icon48.png') + '" alt="查詢失敗" class="btn-icon-img" style="opacity: 0.5;">';
       }
@@ -2110,6 +2426,8 @@
           icon.style.animation = '';
           icon.style.transform = '';
           icon.style.opacity = '1';
+          icon.style.willChange = '';
+          icon.removeAttribute('data-loading');
         }
       }, 3000);
     }
@@ -2254,23 +2572,10 @@
 
     isInitialized = true;
 
-    // 等待一下讓頁面完全載入（Dashboard 模式需要更長時間）
-    // 檢查是否為 Dashboard 模式以決定延遲時間（添加錯誤處理）
-    let isDashboardModeForDelay = false;
-    try {
-      if (window.location && window.location.pathname) {
-        isDashboardModeForDelay = window.location.pathname.includes('/boards/') || 
-                                  window.location.pathname.includes('/jira/software/');
-      }
-    } catch (err) {
-      log('檢查 Dashboard 模式時發生錯誤（已忽略）:', err);
-      isDashboardModeForDelay = false; // 預設為非 Dashboard 模式
-    }
-    const delay = isDashboardModeForDelay ? 2000 : 1500;
-    setTimeout(() => {
-      log('⏳ 等待頁面載入完成，準備建立按鈕...');
-      createQueryButton();
-    }, delay);
+    // 立即嘗試建立按鈕（不再等待頁面載入）
+    // 如果頂部工具欄不存在，會先插入到固定位置，然後用 MutationObserver 監聽並移動
+    log('立即建立按鈕（不等頁面載入）...');
+    createQueryButton();
     
     // 統一的 MutationObserver（合併所有觀察器，減少效能影響）
     let lastUrl = location.href;
@@ -2299,6 +2604,95 @@
       }
       
       let shouldCheck = false;
+      let shouldMoveToTopToolbar = false;
+      
+      // 檢查按鈕是否在固定位置，且頂部工具欄或 modal header 是否出現
+      const existingBtn = document.getElementById('jira-crm-query-btn');
+      if (existingBtn && existingBtn.hasAttribute('data-fixed-position')) {
+        const topToolbar = findTopToolbar();
+        if (topToolbar && topToolbar.isConnected) {
+          // 頂部工具欄出現了，需要移動按鈕
+          shouldMoveToTopToolbar = true;
+          log('✅ 偵測到頂部工具欄出現，準備移動按鈕從固定位置到頂部工具欄');
+        } else if (isDashboardMode) {
+          // Dashboard 模式：檢查 modal header 是否出現
+          const modalHeader = findModalHeader();
+          if (modalHeader && modalHeader.isConnected) {
+            log('✅ Dashboard 模式：偵測到 modal header 出現，準備移動按鈕');
+            // 立即移動按鈕到 modal header
+            setTimeout(() => {
+              const btn = document.getElementById('jira-crm-query-btn');
+              if (btn && btn.hasAttribute('data-fixed-position') && modalHeader.isConnected) {
+                log('移動按鈕到 modal header...');
+                btn.style.position = '';
+                btn.style.top = '';
+                btn.style.right = '';
+                btn.style.zIndex = '';
+                btn.removeAttribute('data-fixed-position');
+                
+                const containerStyle = window.getComputedStyle(modalHeader);
+                if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
+                  modalHeader.style.display = 'flex';
+                  modalHeader.style.alignItems = 'center';
+                  modalHeader.style.justifyContent = 'flex-end';
+                  modalHeader.style.gap = '8px';
+                } else {
+                  modalHeader.style.justifyContent = 'flex-end';
+                }
+                
+                btn.remove();
+                modalHeader.appendChild(btn);
+                log('✅ 按鈕已成功移動到 modal header');
+              }
+            }, 50);
+          }
+        }
+      }
+      
+      // 如果需要移動按鈕，立即處理（不使用節流）
+      if (shouldMoveToTopToolbar) {
+        const btn = document.getElementById('jira-crm-query-btn');
+        const toolbar = findTopToolbar();
+        if (btn && toolbar && btn.hasAttribute('data-fixed-position')) {
+          log('移動按鈕到頂部工具欄...');
+          // 移除固定位置的樣式
+          btn.style.position = '';
+          btn.style.top = '';
+          btn.style.right = '';
+          btn.style.zIndex = '';
+          btn.removeAttribute('data-fixed-position');
+          
+          // 設定按鈕樣式以適應頂部工具欄
+          btn.style.marginLeft = 'auto';
+          btn.style.marginRight = '0';
+          btn.style.height = '32px';
+          btn.style.width = '32px';
+          btn.style.display = 'inline-flex';
+          btn.style.alignItems = 'center';
+          btn.style.justifyContent = 'center';
+          btn.style.flexShrink = '0';
+          
+          // 確保容器使用 flexbox
+          const containerStyle = window.getComputedStyle(toolbar);
+          if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
+            toolbar.style.display = 'flex';
+            toolbar.style.alignItems = 'center';
+            toolbar.style.justifyContent = 'space-between';
+            toolbar.style.gap = '8px';
+          } else {
+            const currentJustify = containerStyle.justifyContent;
+            if (currentJustify !== 'space-between' && currentJustify !== 'flex-end') {
+              toolbar.style.justifyContent = 'space-between';
+            }
+          }
+          
+          // 移動按鈕到頂部工具欄
+          btn.remove();
+          toolbar.appendChild(btn);
+          log('✅ 按鈕已成功移動到頂部工具欄');
+        }
+        return; // 移動完成後直接返回，不需要執行其他檢查
+      }
       
       // 檢查 URL 或 Issue Key 是否變化
       const currentUrl = location.href;
@@ -2313,6 +2707,17 @@
         log('URL/Issue Key/Hash 變化，準備檢查按鈕...');
       }
       
+      // 檢查是否為 Dashboard 模式
+      let isDashboardMode = false;
+      try {
+        if (window.location && window.location.pathname) {
+          isDashboardMode = window.location.pathname.includes('/boards/') || 
+                           window.location.pathname.includes('/jira/software/');
+        }
+      } catch (err) {
+        // 忽略錯誤
+      }
+      
       // 檢查是否有相關的 DOM 變化
       for (const mutation of mutations) {
         // 只檢查新增的節點（減少檢查次數）
@@ -2322,6 +2727,52 @@
               // 忽略我們自己插入的按鈕
               if (node.id === 'jira-crm-query-btn' || node.querySelector && node.querySelector('#jira-crm-query-btn')) {
                 continue;
+              }
+              
+              // 檢查是否為頂部工具欄（優先檢查）
+              if (node.matches && node.matches('[data-testid="issue.views.issue-base.foundation.breadcrumbs.breadcrumb-current-issue-container"]')) {
+                shouldMoveToTopToolbar = true;
+                break;
+              }
+              
+              // 檢查是否包含頂部工具欄
+              if (node.querySelector && node.querySelector('[data-testid="issue.views.issue-base.foundation.breadcrumbs.breadcrumb-current-issue-container"]')) {
+                shouldMoveToTopToolbar = true;
+                break;
+              }
+              
+              // Dashboard 模式：優先檢查 modal/dialog 的出現
+              if (isDashboardMode) {
+                // 檢查是否為 dialog 或包含 dialog
+                const isDialog = node.matches && node.matches('[role="dialog"]');
+                const containsDialog = node.querySelector && node.querySelector('[role="dialog"]');
+                const isIssueView = node.matches && (node.matches('[data-testid*="issue-view"]') || node.matches('[data-testid*="issue.views"]'));
+                const containsIssueView = node.querySelector && (node.querySelector('[data-testid*="issue-view"]') || node.querySelector('[data-testid*="issue.views"]'));
+                
+                if (isDialog || containsDialog || isIssueView || containsIssueView) {
+                  // 進一步檢查是否為 Issue modal
+                  const dialogElement = isDialog ? node : (containsDialog ? node.querySelector('[role="dialog"]') : null);
+                  const issueElement = isIssueView ? node : (containsIssueView ? (node.querySelector('[data-testid*="issue-view"]') || node.querySelector('[data-testid*="issue.views"]')) : null);
+                  
+                  const targetElement = dialogElement || issueElement || node;
+                  
+                  // 檢查是否包含 Issue 相關內容
+                  const hasIssueContent = targetElement.querySelector('[data-testid*="issue"]') ||
+                                        targetElement.textContent?.match(/[A-Z]+-\d+/) ||
+                                        (window.location.search.includes('selectedIssue=') || window.location.hash.includes('selectedIssue='));
+                  
+                  if (hasIssueContent) {
+                    log('✅ Dashboard 模式：偵測到 Issue modal 出現，立即觸發按鈕插入');
+                    // 立即觸發按鈕插入（不使用防抖）
+                    setTimeout(() => {
+                      if (isIssuePage()) {
+                        createQueryButton();
+                      }
+                    }, 50); // 短延遲確保 DOM 已更新
+                    shouldCheck = true;
+                    break;
+                  }
+                }
               }
               
               // 檢查是否為相關元素（使用更精確的選擇器）
@@ -2347,7 +2798,7 @@
               }
             }
           }
-          if (shouldCheck) break;
+          if (shouldMoveToTopToolbar || shouldCheck) break;
         }
         
         // 檢查是否有節點被移除（但忽略我們自己的按鈕被移除的情況）
@@ -2366,12 +2817,106 @@
           const target = mutation.target;
           if (target.matches && (
             target.matches('[data-testid*="issue-header"]') ||
-            target.matches('[data-testid*="issue-header-actions"]')
+            target.matches('[data-testid*="issue-header-actions"]') ||
+            target.matches('[data-testid="issue.views.issue-base.foundation.breadcrumbs.breadcrumb-current-issue-container"]')
           )) {
             shouldCheck = true;
             break;
           }
         }
+        
+        // Dashboard 模式：檢查 modal header 是否出現
+        if (isDashboardMode && mutation.addedNodes.length > 0) {
+          for (const node of mutation.addedNodes) {
+            if (node.nodeType === 1) {
+              // 檢查是否為 modal header 或包含 modal header
+              const isModalHeader = node.matches && (
+                node.matches('[data-testid*="issue-header"]') ||
+                node.matches('[data-testid*="header"]') ||
+                node.matches('header')
+              );
+              const containsModalHeader = node.querySelector && (
+                node.querySelector('[data-testid*="issue-header"]') ||
+                node.querySelector('[data-testid*="header"]') ||
+                node.querySelector('header')
+              );
+              
+              if (isModalHeader || containsModalHeader) {
+                // 檢查按鈕是否在固定位置
+                const btn = document.getElementById('jira-crm-query-btn');
+                if (btn && btn.hasAttribute('data-fixed-position')) {
+                  log('✅ Dashboard 模式：偵測到 modal header 出現，準備移動按鈕');
+                  setTimeout(() => {
+                    const modalHeader = findModalHeader();
+                    if (modalHeader && modalHeader.isConnected && btn.hasAttribute('data-fixed-position')) {
+                      btn.style.position = '';
+                      btn.style.top = '';
+                      btn.style.right = '';
+                      btn.style.zIndex = '';
+                      btn.removeAttribute('data-fixed-position');
+                      
+                      const containerStyle = window.getComputedStyle(modalHeader);
+                      if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
+                        modalHeader.style.display = 'flex';
+                        modalHeader.style.alignItems = 'center';
+                        modalHeader.style.justifyContent = 'flex-end';
+                        modalHeader.style.gap = '8px';
+                      } else {
+                        modalHeader.style.justifyContent = 'flex-end';
+                      }
+                      
+                      btn.remove();
+                      modalHeader.appendChild(btn);
+                      log('✅ 按鈕已成功移動到 modal header');
+                    }
+                  }, 50);
+                }
+                break;
+              }
+            }
+          }
+        }
+      }
+      
+      // 如果偵測到頂部工具欄出現，優先處理移動
+      if (shouldMoveToTopToolbar) {
+        const btn = document.getElementById('jira-crm-query-btn');
+        const toolbar = findTopToolbar();
+        if (btn && toolbar && btn.hasAttribute('data-fixed-position')) {
+          log('移動按鈕到頂部工具欄...');
+          btn.style.position = '';
+          btn.style.top = '';
+          btn.style.right = '';
+          btn.style.zIndex = '';
+          btn.removeAttribute('data-fixed-position');
+          
+          btn.style.marginLeft = 'auto';
+          btn.style.marginRight = '0';
+          btn.style.height = '32px';
+          btn.style.width = '32px';
+          btn.style.display = 'inline-flex';
+          btn.style.alignItems = 'center';
+          btn.style.justifyContent = 'center';
+          btn.style.flexShrink = '0';
+          
+          const containerStyle = window.getComputedStyle(toolbar);
+          if (containerStyle.display !== 'flex' && containerStyle.display !== 'inline-flex') {
+            toolbar.style.display = 'flex';
+            toolbar.style.alignItems = 'center';
+            toolbar.style.justifyContent = 'space-between';
+            toolbar.style.gap = '8px';
+          } else {
+            const currentJustify = containerStyle.justifyContent;
+            if (currentJustify !== 'space-between' && currentJustify !== 'flex-end') {
+              toolbar.style.justifyContent = 'space-between';
+            }
+          }
+          
+          btn.remove();
+          toolbar.appendChild(btn);
+          log('✅ 按鈕已成功移動到頂部工具欄');
+        }
+        return;
       }
       
       if (shouldCheck) {
@@ -2400,11 +2945,12 @@
         attributeFilter: ['class', 'data-testid'] // 只監聽必要的屬性
       });
     } else {
-      // 一般模式：只監聽 body 的直接子元素變化（減少監聽範圍）
+      // 一般模式：監聽 body 的子樹變化（需要監聽頂部工具欄的出現）
       observerInstance.observe(document.body, {
         childList: true,
-        subtree: false, // 不監聽子樹，減少效能影響
-        attributes: false
+        subtree: true, // 改為 true，以便監聽頂部工具欄的出現
+        attributes: true,
+        attributeFilter: ['class', 'data-testid'] // 監聽 data-testid 變化，以便偵測頂部工具欄
       });
     }
     
