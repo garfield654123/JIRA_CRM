@@ -76,11 +76,87 @@
     .link:hover {
       text-decoration: underline;
     }
+
+    /* Toggle Switch 樣式 */
+    .toggle-container {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      margin-bottom: 8px;
+      border-bottom: 1px solid #DFE1E6;
+    }
+
+    .toggle-label {
+      font-size: 14px;
+      color: #172B4D;
+      font-weight: 500;
+      flex: 1;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #B3BAC5;
+      transition: 0.3s;
+      border-radius: 24px;
+    }
+
+    .toggle-slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: 0.3s;
+      border-radius: 50%;
+    }
+
+    .toggle-switch input:checked + .toggle-slider {
+      background-color: #36B37E;
+    }
+
+    .toggle-switch input:checked + .toggle-slider:before {
+      transform: translateX(20px);
+    }
+
+    .toggle-switch input:focus + .toggle-slider {
+      box-shadow: 0 0 1px #36B37E;
+    }
   </style>
 </head>
 <body>
   <h1>Jira CRM 擴充</h1>
   <div id="status" class="status info" style="display: none;"></div>
+  
+  <!-- 顯示查詢按鈕開關 -->
+  <div class="toggle-container">
+    <label class="toggle-label" for="enableQueryButton">顯示查詢按鈕</label>
+    <label class="toggle-switch">
+      <input type="checkbox" id="enableQueryButton" checked>
+      <span class="toggle-slider"></span>
+    </label>
+  </div>
+  
   <button id="openOptions">開啟設定</button>
   <a href="#" id="openJira" class="link">開啟 Jira</a>
   <script src="popup.js"></script>

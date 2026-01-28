@@ -122,7 +122,7 @@
   background: white;
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-  z-index: 10000;
+  z-index: 2147483647 !important; /* 使用最大 z-index 值，確保在 Dashboard 模式下也能顯示在最上層 */
   min-width: 800px;
   max-width: 1200px;
   width: 90vw;
@@ -140,8 +140,8 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.5);
-  z-index: 9999 !important; /* Dashboard 模式下確保 overlay 在上層 */
-  pointer-events: auto; /* 確保可以接收點擊事件 */
+  z-index: 2147483646 !important; /* 使用接近最大 z-index 值，確保在 Dashboard 模式下也能顯示在最上層 */
+  pointer-events: auto !important; /* 確保可以接收點擊事件 */
 }
 
 .jira-crm-confirm-dialog-header {
@@ -193,8 +193,9 @@
   overflow-y: auto;
   padding-right: 12px;
   position: relative;
-  z-index: 1; /* 確保左側面板在上層 */
-  pointer-events: auto; /* 確保可以接收點擊事件 */
+  z-index: 2147483647 !important; /* 使用最大 z-index 值，確保左側面板在 Dashboard 模式下也能顯示在上層 */
+  pointer-events: auto !important; /* 確保可以接收點擊事件 */
+  isolation: isolate; /* 建立新的堆疊上下文 */
 }
 
 .jira-crm-confirm-dialog-right {
@@ -358,7 +359,9 @@
 .jira-crm-confirm-dialog-section {
   margin-bottom: 20px;
   position: relative;
-  pointer-events: auto; /* 確保區塊可以接收點擊事件 */
+  pointer-events: auto !important; /* 確保區塊可以接收點擊事件 */
+  z-index: 2147483647 !important; /* 確保區塊在 Dashboard 模式下也能顯示在上層 */
+  /* 移除 isolation: isolate，避免隔離堆疊上下文導致子元素 z-index 失效 */
 }
 
 .jira-crm-confirm-dialog-section:last-child {
@@ -496,12 +499,13 @@
   box-sizing: border-box;
   transition: border-color 0.2s;
   margin-top: 8px;
-  position: relative;
-  z-index: 10001 !important; /* 確保輸入框在對話框之上，Dashboard 模式下也能使用 */
+  position: static !important; /* 使用 static 避免建立新的堆疊上下文，讓 z-index 在父元素的堆疊上下文中生效 */
+  z-index: 2147483647 !important; /* 使用最大 z-index 值，確保輸入框在 Dashboard 模式下也能使用 */
   pointer-events: auto !important; /* 確保可以接收點擊事件 */
   cursor: text !important; /* 確保游標顯示為文字輸入 */
   -webkit-user-select: text !important; /* 允許選擇文字 */
   user-select: text !important;
+  /* 移除 isolation: isolate，因為 position: static 時不需要 */
 }
 
 .jira-crm-confirm-dialog-search:focus {
@@ -612,4 +616,304 @@
   border-radius: 4px;
   font-size: 14px;
   border: 1px solid #FF8F73;
+}
+
+/* ========== Dashboard 標籤狀態管理樣式 ========== */
+
+/* 標籤狀態圖示 */
+.jira-crm-label-status-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  margin-left: 8px;
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+/* 標籤切換按鈕外層容器 */
+.jira-crm-label-toggle-wrapper {
+  position: absolute !important;
+  top: 4px !important;
+  right: 4px !important;
+  z-index: 1000 !important;
+  pointer-events: auto !important;
+  /* 確保不會被父元素的 overflow 裁剪 */
+  margin: 0;
+  padding: 0;
+  /* 預設隱藏，只在卡片 hover 時顯示 */
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+/* 主按鈕（黃色兔子圖示） */
+.jira-crm-label-toggle-main-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #DFE1E6;
+  border-radius: 4px;
+  background: #FFFFFF;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  position: relative;
+}
+
+.jira-crm-label-toggle-main-btn:hover {
+  background: #F4F5F7;
+  border-color: #0052CC;
+  transform: scale(1.05);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+}
+
+.jira-crm-label-toggle-main-btn:active {
+  transform: scale(0.95);
+}
+
+.jira-crm-rabbit-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+}
+
+/* 展開區域 */
+.jira-crm-label-toggle-expand-area {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: slideDown 0.2s ease-out;
+  z-index: 101;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 標籤切換按鈕容器 */
+.jira-crm-label-toggle-container {
+  display: flex;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.95);
+  padding: 4px;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(4px);
+}
+
+/* 標籤切換按鈕區塊 */
+.jira-crm-label-toggle-block {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 3px;
+}
+
+.jira-crm-label-toggle-left {
+  border-right: 1px solid #DFE1E6;
+  padding-right: 4px;
+  margin-right: 4px;
+}
+
+/* 標籤切換按鈕 */
+.jira-crm-label-toggle-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #DFE1E6;
+  border-radius: 3px;
+  background: #FFFFFF;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.jira-crm-label-toggle-btn:hover {
+  background: #F4F5F7;
+  border-color: #0052CC;
+  transform: scale(1.1);
+}
+
+.jira-crm-label-toggle-btn.active {
+  background: #0052CC;
+  border-color: #0052CC;
+  color: white;
+}
+
+.jira-crm-label-toggle-btn.active:hover {
+  background: #0065FF;
+}
+
+/* 清空按鈕 */
+.jira-crm-label-toggle-clear {
+  font-size: 16px;
+  font-weight: bold;
+  color: #6B778C;
+}
+
+.jira-crm-label-toggle-clear:hover {
+  background: #FFEBE6;
+  border-color: #DE350B;
+  color: #DE350B;
+}
+
+/* Dashboard 卡片底色樣式（左右分區） */
+[data-testid*="issue-card"],
+[data-testid*="card"],
+.js-issue-card,
+[class*="IssueCard"],
+[class*="issue-card"] {
+  transition: background-image 0.3s ease, background-color 0.3s ease;
+  position: relative !important;
+  /* 確保卡片有相對定位，作為按鈕的定位參考 */
+  overflow: visible !important;
+}
+
+/* 確保底色持續顯示，不受 hover 影響 */
+[data-testid*="issue-card"]:hover,
+[data-testid*="card"]:hover,
+.js-issue-card:hover,
+[class*="IssueCard"]:hover,
+[class*="issue-card"]:hover {
+  /* 保持底色樣式，不覆蓋 */
+}
+
+/* 當卡片 hover 時顯示按鈕 */
+[data-testid*="issue-card"]:hover .jira-crm-label-toggle-wrapper,
+[data-testid*="card"]:hover .jira-crm-label-toggle-wrapper,
+.js-issue-card:hover .jira-crm-label-toggle-wrapper,
+[class*="IssueCard"]:hover .jira-crm-label-toggle-wrapper,
+[class*="issue-card"]:hover .jira-crm-label-toggle-wrapper {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+/* 當按鈕展開時，始終顯示（避免 hover 離開時收起） */
+.jira-crm-label-toggle-wrapper[data-expanded="true"],
+.jira-crm-label-toggle-wrapper:hover {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+/* 左邊區塊樣式 - 使用更具體的選擇器提高優先級 */
+[data-testid*="issue-card"].jira-crm-label-left-orange,
+[data-testid*="card"].jira-crm-label-left-orange,
+.js-issue-card.jira-crm-label-left-orange,
+[class*="IssueCard"].jira-crm-label-left-orange,
+[class*="issue-card"].jira-crm-label-left-orange,
+[data-testid*="issue-card"].jira-crm-label-left-orange:hover,
+[data-testid*="card"].jira-crm-label-left-orange:hover,
+.js-issue-card.jira-crm-label-left-orange:hover,
+[class*="IssueCard"].jira-crm-label-left-orange:hover,
+[class*="issue-card"].jira-crm-label-left-orange:hover {
+  background-image: linear-gradient(to right, rgba(255, 140, 0, 0.15) 50%, transparent 50%) !important;
+  background-color: transparent !important;
+}
+
+[data-testid*="issue-card"].jira-crm-label-left-red,
+[data-testid*="card"].jira-crm-label-left-red,
+.js-issue-card.jira-crm-label-left-red,
+[class*="IssueCard"].jira-crm-label-left-red,
+[class*="issue-card"].jira-crm-label-left-red,
+[data-testid*="issue-card"].jira-crm-label-left-red:hover,
+[data-testid*="card"].jira-crm-label-left-red:hover,
+.js-issue-card.jira-crm-label-left-red:hover,
+[class*="IssueCard"].jira-crm-label-left-red:hover,
+[class*="issue-card"].jira-crm-label-left-red:hover {
+  background-image: linear-gradient(to right, rgba(222, 53, 11, 0.15) 50%, transparent 50%) !important;
+  background-color: transparent !important;
+}
+
+[data-testid*="issue-card"].jira-crm-label-left-orange-red,
+[data-testid*="card"].jira-crm-label-left-orange-red,
+.js-issue-card.jira-crm-label-left-orange-red,
+[class*="IssueCard"].jira-crm-label-left-orange-red,
+[class*="issue-card"].jira-crm-label-left-orange-red,
+[data-testid*="issue-card"].jira-crm-label-left-orange-red:hover,
+[data-testid*="card"].jira-crm-label-left-orange-red:hover,
+.js-issue-card.jira-crm-label-left-orange-red:hover,
+[class*="IssueCard"].jira-crm-label-left-orange-red:hover,
+[class*="issue-card"].jira-crm-label-left-orange-red:hover {
+  background-image: linear-gradient(to right, rgba(255, 140, 0, 0.1) 0%, rgba(222, 53, 11, 0.1) 50%, transparent 50%) !important;
+  background-color: transparent !important;
+}
+
+/* 右邊區塊樣式 - 使用更具體的選擇器提高優先級 */
+[data-testid*="issue-card"].jira-crm-label-right-blue,
+[data-testid*="card"].jira-crm-label-right-blue,
+.js-issue-card.jira-crm-label-right-blue,
+[class*="IssueCard"].jira-crm-label-right-blue,
+[class*="issue-card"].jira-crm-label-right-blue,
+[data-testid*="issue-card"].jira-crm-label-right-blue:hover,
+[data-testid*="card"].jira-crm-label-right-blue:hover,
+.js-issue-card.jira-crm-label-right-blue:hover,
+[class*="IssueCard"].jira-crm-label-right-blue:hover,
+[class*="issue-card"].jira-crm-label-right-blue:hover {
+  background-image: linear-gradient(to right, transparent 50%, rgba(0, 82, 204, 0.15) 50%) !important;
+  background-color: transparent !important;
+}
+
+[data-testid*="issue-card"].jira-crm-label-right-green,
+[data-testid*="card"].jira-crm-label-right-green,
+.js-issue-card.jira-crm-label-right-green,
+[class*="IssueCard"].jira-crm-label-right-green,
+[class*="issue-card"].jira-crm-label-right-green,
+[data-testid*="issue-card"].jira-crm-label-right-green:hover,
+[data-testid*="card"].jira-crm-label-right-green:hover,
+.js-issue-card.jira-crm-label-right-green:hover,
+[class*="IssueCard"].jira-crm-label-right-green:hover,
+[class*="issue-card"].jira-crm-label-right-green:hover {
+  background-image: linear-gradient(to right, transparent 50%, rgba(54, 179, 126, 0.15) 50%) !important;
+  background-color: transparent !important;
+}
+
+[data-testid*="issue-card"].jira-crm-label-right-blue-green,
+[data-testid*="card"].jira-crm-label-right-blue-green,
+.js-issue-card.jira-crm-label-right-blue-green,
+[class*="IssueCard"].jira-crm-label-right-blue-green,
+[class*="issue-card"].jira-crm-label-right-blue-green,
+[data-testid*="issue-card"].jira-crm-label-right-blue-green:hover,
+[data-testid*="card"].jira-crm-label-right-blue-green:hover,
+.js-issue-card.jira-crm-label-right-blue-green:hover,
+[class*="IssueCard"].jira-crm-label-right-blue-green:hover,
+[class*="issue-card"].jira-crm-label-right-blue-green:hover {
+  background-image: linear-gradient(to right, transparent 50%, rgba(0, 82, 204, 0.1) 50%, rgba(54, 179, 126, 0.1) 100%) !important;
+  background-color: transparent !important;
+}
+
+/* 兩個區塊都有標籤 - 使用更具體的選擇器提高優先級 */
+[data-testid*="issue-card"].jira-crm-label-both,
+[data-testid*="card"].jira-crm-label-both,
+.js-issue-card.jira-crm-label-both,
+[class*="IssueCard"].jira-crm-label-both,
+[class*="issue-card"].jira-crm-label-both,
+[data-testid*="issue-card"].jira-crm-label-both:hover,
+[data-testid*="card"].jira-crm-label-both:hover,
+.js-issue-card.jira-crm-label-both:hover,
+[class*="IssueCard"].jira-crm-label-both:hover,
+[class*="issue-card"].jira-crm-label-both:hover {
+  /* 背景色已在 applyLabelStyles 中動態設定，這裡確保 background-color 透明 */
+  background-color: transparent !important;
+  /* 確保 background-image 在 hover 時也保持顯示 */
 }

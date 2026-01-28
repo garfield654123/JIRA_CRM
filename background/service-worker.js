@@ -3,11 +3,25 @@
 
 // ========== JiraAPI 類別 ==========
 class JiraAPI {
-  constructor(domain, apiToken) {
-    this.domain = domain;
+  constructor(serverUrl, apiToken) {
+    // 支援完整 URL 或舊版的 domain 格式
+    if (serverUrl.startsWith('http://') || serverUrl.startsWith('https://')) {
+      // 完整 URL 格式
+      this.serverUrl = serverUrl.replace(/\/$/, ''); // 移除結尾斜線
+    } else {
+      // 向後兼容：舊版 domain 格式
+      this.serverUrl = `https://${serverUrl}`;
+    }
+    
     this.apiToken = apiToken;
     this.email = null;
-    this.baseUrl = `https://${domain}/rest/api/3`;
+    
+    // 判斷是 Jira Cloud 還是 Jira Server，自動選擇 API 版本
+    const isCloud = this.serverUrl.includes('atlassian.net');
+    this.apiVersion = isCloud ? '3' : '2';
+    this.baseUrl = `${this.serverUrl}/rest/api/${this.apiVersion}`;
+    
+    console.log(`[JiraAPI] 初始化: ${this.serverUrl}, API 版本: ${this.apiVersion}`);
   }
 
   getAuthHeaders() {
@@ -333,6 +347,92 @@ class JiraAPI {
     // 直接使用 Markdown 格式，讓 addComment 中的 markdownToADF 處理表格轉換
     // 不再轉換為 Jira Wiki 格式，以保留表格結構
     return await this.addComment(issueKey, markdownText);
+  }
+
+  // 取得 Issue 詳細資訊
+  async getIssue(issueKey) {
+    try {
+      const url = `${this.baseUrl}/issue/${issueKey}?fields=summary,description,labels,customfield_*`;
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: this.getAuthHeaders()
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`取得 Issue 失敗: ${response.status} ${response.statusText} - ${errorText}`);
+      }
+
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      console.error('Jira API 錯誤:', error);
+      throw error;
+    }
+  }
+
+  // 取得 Issue 的 labels
+  async getIssueLabels(issueKey) {
+    try {
+      const issue = await this.getIssue(issueKey);
+      return issue.fields.labels || [];
+    } catch (error) {
+      console.error('取得 Issue labels 錯誤:', error);
+      throw error;
+    }
+  }
+
+  // 設定 Issue 的 labels（完全替換）
+  async setIssueLabels(issueKey, labels) {
+    try {
+      // 先取得當前的 Issue 資訊
+      const issue = await this.getIssue(issueKey);
+      const currentLabels = issue.fields.labels || [];
+      
+      // 計算需要移除和添加的 labels
+      const labelsToRemove = currentLabels.filter(label => !labels.includes(label));
+      const labelsToAdd = labels.filter(label => !currentLabels.includes(label));
+      
+      const updateOperations = [];
+      
+      // 添加需要移除的 labels（每個標籤作為獨立的操作物件）
+      labelsToRemove.forEach(label => {
+        updateOperations.push({ remove: label });
+      });
+      
+      // 添加需要新增的 labels（每個標籤作為獨立的操作物件）
+      labelsToAdd.forEach(label => {
+        updateOperations.push({ add: label });
+      });
+      
+      // 如果沒有變更，直接返回
+      if (updateOperations.length === 0) {
+        return { id: issue.id, key: issue.key, fields: issue.fields };
+      }
+      
+      const url = `${this.baseUrl}/issue/${issueKey}`;
+      
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({
+          update: {
+            labels: updateOperations
+          }
+        })
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`設定 Issue labels 失敗: ${response.status} ${response.statusText} - ${errorText}`);
+      }
+
+      // 返回更新後的 Issue 資訊
+      return await this.getIssue(issueKey);
+    } catch (error) {
+      console.error('設定 Issue labels 錯誤:', error);
+      throw error;
+    }
   }
 }
 
@@ -691,11 +791,15 @@ function extractCompanyFromTitle(title) {
 
 // 處理 CRM 查詢請求
 async function handleQueryCRM(data) {
-  const { issueKey, title, company, taxId, jiraApiToken, jiraEmail, jiraDomain } = data;
+  // 支援新版 jiraServerUrl 和舊版 jiraDomain
+  const { issueKey, title, company, taxId, jiraApiToken, jiraEmail, jiraServerUrl, jiraDomain } = data;
+  
+  // 優先使用 jiraServerUrl，向後兼容 jiraDomain
+  const jiraServer = jiraServerUrl || (jiraDomain ? `https://${jiraDomain}` : null);
 
   try {
-    if (!issueKey || !jiraApiToken || !jiraDomain) {
-      throw new Error('缺少必要參數：Issue Key、Jira API Token 或 Domain');
+    if (!issueKey || !jiraApiToken || !jiraServer) {
+      throw new Error('缺少必要參數：Issue Key、Jira API Token 或 Server URL');
     }
 
     // 檢查是否設定代理伺服器 URL
@@ -725,7 +829,7 @@ async function handleQueryCRM(data) {
       throw new Error('無法取得統編，請確認 Issue 標題、公司欄位或統編欄位有正確的值');
     }
 
-    const jiraAPI = new JiraAPI(jiraDomain, jiraApiToken);
+    const jiraAPI = new JiraAPI(jiraServer, jiraApiToken);
     if (jiraEmail) {
       jiraAPI.email = jiraEmail;
     }
@@ -844,14 +948,18 @@ async function handleQueryCRM(data) {
 
 // 處理新增評論請求（從 content script 發送）
 async function handleAddComment(data) {
-  const { issueKey, markdown, jiraApiToken, jiraEmail, jiraDomain } = data;
+  // 支援新版 jiraServerUrl 和舊版 jiraDomain
+  const { issueKey, markdown, jiraApiToken, jiraEmail, jiraServerUrl, jiraDomain } = data;
+  
+  // 優先使用 jiraServerUrl，向後兼容 jiraDomain
+  const jiraServer = jiraServerUrl || (jiraDomain ? `https://${jiraDomain}` : null);
 
   try {
-    if (!issueKey || !markdown || !jiraApiToken || !jiraDomain) {
-      throw new Error('缺少必要參數：Issue Key、Markdown、Jira API Token 或 Domain');
+    if (!issueKey || !markdown || !jiraApiToken || !jiraServer) {
+      throw new Error('缺少必要參數：Issue Key、Markdown、Jira API Token 或 Server URL');
     }
 
-    const jiraAPI = new JiraAPI(jiraDomain, jiraApiToken);
+    const jiraAPI = new JiraAPI(jiraServer, jiraApiToken);
     if (jiraEmail) {
       jiraAPI.email = jiraEmail;
     }
@@ -975,6 +1083,94 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         console.error('[Service Worker] 張貼評論失敗:', error);
         sendResponse({ success: false, error: error.message });
       });
+    
+    return true; // 表示會異步回應
+  }
+
+  // 處理更新 Issue labels 請求
+  if (request.action === 'updateIssueLabels') {
+    (async () => {
+      try {
+        const { issueKey, labels } = request.data;
+        
+        if (!issueKey) {
+          throw new Error('缺少 issueKey 參數');
+        }
+        
+        if (!Array.isArray(labels)) {
+          throw new Error('labels 必須是陣列');
+        }
+
+        // 取得設定（支援新版 jiraServerUrl 和舊版 jiraDomain）
+        const settings = await chrome.storage.sync.get(['jiraServerUrl', 'jiraDomain', 'jiraApiToken', 'jiraEmail']);
+        
+        // 優先使用 jiraServerUrl，向後兼容 jiraDomain
+        const jiraServer = settings.jiraServerUrl || (settings.jiraDomain ? `https://${settings.jiraDomain}` : null);
+        
+        if (!jiraServer || !settings.jiraApiToken) {
+          throw new Error('請先在擴充設定中設定 Jira Server URL 和 API Token');
+        }
+
+        // 建立 JiraAPI 實例
+        const jiraAPI = new JiraAPI(jiraServer, settings.jiraApiToken);
+        if (settings.jiraEmail) {
+          jiraAPI.email = settings.jiraEmail;
+        }
+
+        console.log('[Service Worker] 更新 Issue labels:', issueKey, labels);
+        
+        // 更新 labels
+        const result = await jiraAPI.setIssueLabels(issueKey, labels);
+        
+        console.log('[Service Worker] 更新 labels 成功:', result);
+        sendResponse({ success: true, data: result });
+      } catch (error) {
+        console.error('[Service Worker] 更新 labels 失敗:', error);
+        sendResponse({ success: false, error: error.message });
+      }
+    })();
+    
+    return true; // 表示會異步回應
+  }
+
+  // 處理取得 Issue labels 請求
+  if (request.action === 'getIssueLabels') {
+    (async () => {
+      try {
+        const { issueKey } = request.data;
+        
+        if (!issueKey) {
+          throw new Error('缺少 issueKey 參數');
+        }
+
+        // 取得設定（支援新版 jiraServerUrl 和舊版 jiraDomain）
+        const settings = await chrome.storage.sync.get(['jiraServerUrl', 'jiraDomain', 'jiraApiToken', 'jiraEmail']);
+        
+        // 優先使用 jiraServerUrl，向後兼容 jiraDomain
+        const jiraServer = settings.jiraServerUrl || (settings.jiraDomain ? `https://${settings.jiraDomain}` : null);
+        
+        if (!jiraServer || !settings.jiraApiToken) {
+          throw new Error('請先在擴充設定中設定 Jira Server URL 和 API Token');
+        }
+
+        // 建立 JiraAPI 實例
+        const jiraAPI = new JiraAPI(jiraServer, settings.jiraApiToken);
+        if (settings.jiraEmail) {
+          jiraAPI.email = settings.jiraEmail;
+        }
+
+        console.log('[Service Worker] 取得 Issue labels:', issueKey);
+        
+        // 取得 labels
+        const labels = await jiraAPI.getIssueLabels(issueKey);
+        
+        console.log('[Service Worker] 取得 labels 成功:', labels);
+        sendResponse({ success: true, data: labels });
+      } catch (error) {
+        console.error('[Service Worker] 取得 labels 失敗:', error);
+        sendResponse({ success: false, error: error.message });
+      }
+    })();
     
     return true; // 表示會異步回應
   }

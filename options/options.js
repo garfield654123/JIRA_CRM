@@ -4,7 +4,7 @@
 
   // === 基本設定相關元素 ===
   const form = document.getElementById('settingsForm');
-  const jiraDomainInput = document.getElementById('jiraDomain');
+  const jiraServerUrlInput = document.getElementById('jiraServerUrl');
   const jiraEmailInput = document.getElementById('jiraEmail');
   const jiraApiTokenInput = document.getElementById('jiraApiToken');
   const proxyServerUrlInput = document.getElementById('proxyServerUrl');
@@ -67,7 +67,8 @@
   async function loadSettings() {
     try {
       const settings = await chrome.storage.sync.get([
-        'jiraDomain',
+        'jiraServerUrl',
+        'jiraDomain', // 向後兼容：舊版設定
         'jiraEmail',
         'jiraApiToken',
         'proxyServerUrl',
@@ -76,8 +77,12 @@
         'issueKey'
       ]);
 
-      if (settings.jiraDomain) {
-        jiraDomainInput.value = settings.jiraDomain;
+      // 優先使用 jiraServerUrl，向後兼容 jiraDomain
+      if (settings.jiraServerUrl) {
+        jiraServerUrlInput.value = settings.jiraServerUrl;
+      } else if (settings.jiraDomain) {
+        // 向後兼容：將舊格式轉換為新格式
+        jiraServerUrlInput.value = `https://${settings.jiraDomain}`;
       }
       if (settings.jiraEmail) {
         jiraEmailInput.value = settings.jiraEmail;
@@ -131,7 +136,7 @@
 
   // 儲存設定
   async function saveSettings() {
-    const jiraDomain = jiraDomainInput.value.trim();
+    const jiraServerUrl = jiraServerUrlInput.value.trim();
     const jiraEmail = jiraEmailInput.value.trim();
     const jiraApiToken = jiraApiTokenInput.value.trim();
     const proxyServerUrl = proxyServerUrlInput.value.trim();
@@ -139,14 +144,20 @@
     const customerFieldId = customerFieldIdInput.value.trim();
     const issueKey = issueKeyInput.value.trim();
 
-    if (!jiraDomain || !jiraEmail || !jiraApiToken) {
-      showStatus('請填寫 Jira Domain、Email 和 API Token', 'error');
+    if (!jiraServerUrl || !jiraEmail || !jiraApiToken) {
+      showStatus('請填寫 Jira Server URL、Email 和 API Token', 'error');
+      return;
+    }
+
+    // 驗證 URL 格式
+    if (!jiraServerUrl.startsWith('http://') && !jiraServerUrl.startsWith('https://')) {
+      showStatus('Jira Server URL 必須以 http:// 或 https:// 開頭', 'error');
       return;
     }
 
     try {
       await chrome.storage.sync.set({
-        jiraDomain,
+        jiraServerUrl,
         jiraEmail,
         jiraApiToken,
         proxyServerUrl: proxyServerUrl || null,
@@ -164,12 +175,18 @@
 
   // 測試連線
   async function testConnection() {
-    const jiraDomain = jiraDomainInput.value.trim();
+    const jiraServerUrl = jiraServerUrlInput.value.trim();
     const jiraEmail = jiraEmailInput.value.trim();
     const jiraApiToken = jiraApiTokenInput.value.trim();
 
-    if (!jiraDomain || !jiraEmail || !jiraApiToken) {
-      showStatus('請先填寫 Jira Domain、Email 和 API Token', 'error');
+    if (!jiraServerUrl || !jiraEmail || !jiraApiToken) {
+      showStatus('請先填寫 Jira Server URL、Email 和 API Token', 'error');
+      return;
+    }
+
+    // 驗證 URL 格式
+    if (!jiraServerUrl.startsWith('http://') && !jiraServerUrl.startsWith('https://')) {
+      showStatus('Jira Server URL 必須以 http:// 或 https:// 開頭', 'error');
       return;
     }
 
@@ -178,7 +195,14 @@
     showStatus('正在測試連線...', 'info');
 
     try {
-      const response = await fetch(`https://${jiraDomain}/rest/api/3/myself`, {
+      // 移除結尾斜線
+      const baseUrl = jiraServerUrl.replace(/\/$/, '');
+      
+      // 判斷是 Jira Cloud 還是 Jira Server，自動選擇 API 版本
+      const isCloud = jiraServerUrl.includes('atlassian.net');
+      const apiVersion = isCloud ? '3' : '2';
+      
+      const response = await fetch(`${baseUrl}/rest/api/${apiVersion}/myself`, {
         method: 'GET',
         headers: {
           'Authorization': `Basic ${btoa(`${jiraEmail}:${jiraApiToken}`)}`,
@@ -188,7 +212,8 @@
 
       if (response.ok) {
         const data = await response.json();
-        showStatus(`連線成功！使用者: ${data.displayName} (${data.emailAddress})`, 'success');
+        const serverType = isCloud ? 'Jira Cloud' : 'Jira Server';
+        showStatus(`連線成功！(${serverType} API v${apiVersion}) 使用者: ${data.displayName || data.name} (${data.emailAddress || data.email || 'N/A'})`, 'success');
       } else {
         const errorText = await response.text();
         showStatus(`連線失敗: ${response.status} ${response.statusText}`, 'error');
@@ -211,7 +236,7 @@
 
     try {
       await chrome.storage.sync.clear();
-      jiraDomainInput.value = '';
+      jiraServerUrlInput.value = '';
       jiraEmailInput.value = '';
       jiraApiTokenInput.value = '';
       companyFieldIdInput.value = '';
@@ -443,14 +468,14 @@
 
   // 更新客戶資料
   async function updateCustomerData() {
-    const jiraDomain = jiraDomainInput.value.trim();
+    const jiraServerUrl = jiraServerUrlInput.value.trim();
     const jiraEmail = jiraEmailInput.value.trim();
     const jiraApiToken = jiraApiTokenInput.value.trim();
     const customerFieldId = customerFieldIdInput.value.trim();
     const issueKey = issueKeyInput.value.trim();
 
-    if (!jiraDomain || !jiraEmail || !jiraApiToken) {
-      showCustomerStatus('請先在上方填寫 Jira Domain、Email 和 API Token', 'error');
+    if (!jiraServerUrl || !jiraEmail || !jiraApiToken) {
+      showCustomerStatus('請先在上方填寫 Jira Server URL、Email 和 API Token', 'error');
       return;
     }
 
@@ -460,8 +485,8 @@
     showCustomerStatus('正在更新客戶資料...', 'info');
 
     try {
-      // 建立抓取器實例
-      const fetcher = new CustomerFieldFetcher(jiraDomain, jiraEmail, jiraApiToken);
+      // 建立抓取器實例（傳入完整 URL）
+      const fetcher = new CustomerFieldFetcher(jiraServerUrl, jiraEmail, jiraApiToken);
 
       // 進度回調
       let progressStep = 10;

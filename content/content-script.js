@@ -784,8 +784,20 @@
   }
 
   // 建立查詢按鈕
-  function createQueryButton() {
+  async function createQueryButton() {
     log('開始建立按鈕...');
+    
+    // 檢查按鈕顯示設定
+    const enabled = await getButtonEnabledSetting();
+    if (!enabled) {
+      log('按鈕顯示設定為關閉，跳過建立按鈕');
+      // 如果按鈕已存在，移除它
+      const existingBtn = document.getElementById('jira-crm-query-btn');
+      if (existingBtn) {
+        existingBtn.remove();
+      }
+      return;
+    }
     
     // 檢查按鈕是否已存在
     const existingBtn = document.getElementById('jira-crm-query-btn');
@@ -1119,11 +1131,14 @@
 
       const title = getIssueTitle();
       
-      // 取得設定
-      const settings = await chrome.storage.sync.get(['jiraApiToken', 'jiraEmail', 'jiraDomain', 'companyFieldId']);
+      // 取得設定（支援新版 jiraServerUrl 和舊版 jiraDomain）
+      const settings = await chrome.storage.sync.get(['jiraApiToken', 'jiraEmail', 'jiraServerUrl', 'jiraDomain', 'companyFieldId']);
       
-      if (!settings.jiraApiToken || !settings.jiraDomain) {
-        throw new Error('請先在擴充設定中設定 Jira API Token 和 Domain');
+      // 優先使用 jiraServerUrl，向後兼容 jiraDomain
+      const jiraServer = settings.jiraServerUrl || (settings.jiraDomain ? `https://${settings.jiraDomain}` : null);
+      
+      if (!settings.jiraApiToken || !jiraServer) {
+        throw new Error('請先在擴充設定中設定 Jira API Token 和 Server URL');
       }
 
       // 收集查詢資訊（用於顯示在確認對話框）
@@ -1240,7 +1255,7 @@
         savedTaxIds: [],
         issueKey: getIssueKey(),
         title: getIssueTitle(),
-        settings: await chrome.storage.sync.get(['jiraApiToken', 'jiraEmail', 'jiraDomain', 'companyFieldId']),
+        settings: await chrome.storage.sync.get(['jiraApiToken', 'jiraEmail', 'jiraServerUrl', 'jiraDomain', 'companyFieldId']),
         error: err.message
       };
       createConfirmDialog(confirmInfo);
@@ -2098,8 +2113,11 @@
         throw new Error('無法取得 Issue Key，請確認您在 Issue 頁面');
       }
 
-      if (!settings.jiraApiToken || !settings.jiraDomain) {
-        throw new Error('請先在擴充設定中設定 Jira API Token 和 Domain');
+      // 優先使用 jiraServerUrl，向後兼容 jiraDomain
+      const jiraServer = settings.jiraServerUrl || (settings.jiraDomain ? `https://${settings.jiraDomain}` : null);
+      
+      if (!settings.jiraApiToken || !jiraServer) {
+        throw new Error('請先在擴充設定中設定 Jira API Token 和 Server URL');
       }
 
       if (!taxId) {
@@ -2196,7 +2214,7 @@
               markdown,
               jiraApiToken: settings.jiraApiToken,
               jiraEmail: settings.jiraEmail,
-              jiraDomain: settings.jiraDomain
+              jiraServerUrl: jiraServer
             }
           });
 
@@ -2297,8 +2315,11 @@
         throw new Error('無法取得 Issue Key，請確認您在 Issue 頁面');
       }
 
-      if (!settings.jiraApiToken || !settings.jiraDomain) {
-        throw new Error('請先在擴充設定中設定 Jira API Token 和 Domain');
+      // 優先使用 jiraServerUrl，向後兼容 jiraDomain
+      const jiraServer = settings.jiraServerUrl || (settings.jiraDomain ? `https://${settings.jiraDomain}` : null);
+      
+      if (!settings.jiraApiToken || !jiraServer) {
+        throw new Error('請先在擴充設定中設定 Jira API Token 和 Server URL');
       }
 
       if (!taxId) {
@@ -2381,7 +2402,7 @@
           markdown,
           jiraApiToken: settings.jiraApiToken,
           jiraEmail: settings.jiraEmail,
-          jiraDomain: settings.jiraDomain
+          jiraServerUrl: jiraServer
         }
       });
 
@@ -2461,9 +2482,33 @@
     };
   }
 
+  // 讀取按鈕顯示設定
+  async function getButtonEnabledSetting() {
+    try {
+      const result = await chrome.storage.sync.get(['enableQueryButton']);
+      // 預設值為 true（開啟）
+      return result.enableQueryButton !== undefined ? result.enableQueryButton : true;
+    } catch (error) {
+      log('讀取按鈕顯示設定失敗:', error);
+      // 預設為開啟
+      return true;
+    }
+  }
+
   // 檢查並建立按鈕（使用防抖）
-  const debouncedCreateButton = debounce(() => {
+  const debouncedCreateButton = debounce(async () => {
     if (!isIssuePage()) {
+      return;
+    }
+    
+    // 檢查按鈕顯示設定
+    const enabled = await getButtonEnabledSetting();
+    if (!enabled) {
+      // 如果設定為關閉，移除現有按鈕
+      const existingBtn = document.getElementById('jira-crm-query-btn');
+      if (existingBtn) {
+        existingBtn.remove();
+      }
       return;
     }
     
@@ -2554,7 +2599,7 @@
   }, DEBOUNCE_DELAY);
 
   // 初始化
-  function init() {
+  async function init() {
     // 避免重複初始化
     if (isInitialized) {
       log('⚠️ 已經初始化，跳過');
@@ -2567,6 +2612,18 @@
     
     if (!isIssuePage()) {
       log('❌ 不是 Issue 頁面，退出');
+      return;
+    }
+
+    // 檢查按鈕顯示設定
+    const enabled = await getButtonEnabledSetting();
+    if (!enabled) {
+      log('按鈕顯示設定為關閉，不初始化按鈕功能');
+      // 移除現有按鈕（如果存在）
+      const existingBtn = document.getElementById('jira-crm-query-btn');
+      if (existingBtn) {
+        existingBtn.remove();
+      }
       return;
     }
 
@@ -2982,7 +3039,7 @@
   // 立即啟動（不等待）
   startInit();
   
-  // 監聽頁面可見性變化（處理 SPA 路由，使用防抖）
+    // 監聽頁面可見性變化（處理 SPA 路由，使用防抖）
   document.addEventListener('visibilitychange', debounce(() => {
     if (!document.hidden && isIssuePage() && !isInitialized) {
       log('👁️ 頁面變為可見，檢查按鈕...');
@@ -2992,4 +3049,839 @@
       debouncedCreateButton();
     }
   }, DEBOUNCE_DELAY));
+
+  // 監聽 chrome.storage 變化事件
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === 'sync' && changes.enableQueryButton) {
+      const enabled = changes.enableQueryButton.newValue !== undefined ? 
+                     changes.enableQueryButton.newValue : true;
+      log('按鈕顯示設定已改變:', enabled);
+      
+      if (enabled) {
+        // 設定變為開啟，重新建立按鈕
+        log('設定變為開啟，重新建立按鈕');
+        if (isIssuePage()) {
+          createQueryButton();
+        }
+      } else {
+        // 設定變為關閉，移除按鈕
+        log('設定變為關閉，移除按鈕');
+        const existingBtn = document.getElementById('jira-crm-query-btn');
+        if (existingBtn) {
+          existingBtn.remove();
+        }
+        // 重置初始化狀態，以便下次開啟時能重新初始化
+        isInitialized = false;
+      }
+    }
+  });
+
+  // 監聽來自 popup 的訊息
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.action === 'buttonSettingChanged') {
+      const enabled = message.enabled !== undefined ? message.enabled : true;
+      log('收到按鈕設定改變訊息:', enabled);
+      
+      if (enabled) {
+        // 設定變為開啟，重新建立按鈕
+        log('設定變為開啟，重新建立按鈕');
+        if (isIssuePage()) {
+          createQueryButton();
+        }
+      } else {
+        // 設定變為關閉，移除按鈕
+        log('設定變為關閉，移除按鈕');
+        const existingBtn = document.getElementById('jira-crm-query-btn');
+        if (existingBtn) {
+          existingBtn.remove();
+        }
+        // 重置初始化狀態
+        isInitialized = false;
+      }
+      
+      sendResponse({ success: true });
+      return true;
+    }
+  });
+
+  // ========== Dashboard 標籤狀態管理功能 ==========
+  
+  // 標籤狀態定義
+  const LABEL_CONFIG = {
+    '請求連線': { color: 'rgba(255, 140, 0, 0.15)', icon: '💻', block: 'left' },
+    '顧問回應': { color: 'rgba(222, 53, 11, 0.15)', icon: '👤', block: 'left' },
+    '工程回應': { color: 'rgba(0, 82, 204, 0.15)', icon: '🔧', block: 'right' },
+    '連線已開': { color: 'rgba(54, 179, 126, 0.15)', icon: '🟢', block: 'right' }
+  };
+
+  // 互斥規則
+  const MUTUAL_EXCLUSION = {
+    '請求連線': ['連線已開'],
+    '連線已開': ['請求連線'],
+    '顧問回應': ['工程回應'],
+    '工程回應': ['顧問回應']
+  };
+
+  // 標籤管理相關變數
+  let labelManagerInitialized = false;
+  let labelManagerObserver = null;
+  const processedCards = new WeakSet();
+  const processedIssueKeys = new Map(); // issueKey -> card，用於追蹤已處理的卡片
+  let isProcessing = false; // 標記是否正在處理卡片，防止重複執行
+
+  // 從卡片元素中提取 Issue Key
+  function extractIssueKeyFromCard(card) {
+    // 方法1: 從 data-issue-key 屬性
+    const dataKey = card.getAttribute('data-issue-key') || 
+                   card.getAttribute('data-testid')?.match(/([A-Z]+-\d+)/)?.[1];
+    if (dataKey) {
+      return dataKey;
+    }
+
+    // 方法2: 從卡片文字內容中匹配
+    const textContent = card.textContent || '';
+    const keyMatch = textContent.match(/([A-Z]+-\d+)/);
+    if (keyMatch) {
+      return keyMatch[1];
+    }
+
+    // 方法3: 從卡片連結的 href 屬性
+    const link = card.querySelector('a[href*="/browse/"], a[href*="selectedIssue="]');
+    if (link) {
+      const href = link.getAttribute('href') || '';
+      const browseMatch = href.match(/\/browse\/([A-Z]+-\d+)/);
+      if (browseMatch) {
+        return browseMatch[1];
+      }
+      const selectedMatch = href.match(/selectedIssue=([A-Z]+-\d+)/);
+      if (selectedMatch) {
+        return selectedMatch[1];
+      }
+    }
+
+    return null;
+  }
+
+  // 取得 Issue 的 labels
+  async function getIssueLabels(issueKey) {
+    try {
+      const response = await chrome.runtime.sendMessage({
+        action: 'getIssueLabels',
+        data: { issueKey }
+      });
+
+      if (response && response.success) {
+        return response.data || [];
+      } else {
+        log('取得 labels 失敗:', response?.error);
+        return [];
+      }
+    } catch (error) {
+      error('取得 Issue labels 時發生錯誤:', error);
+      return [];
+    }
+  }
+
+  // 取得標籤圖示
+  function getLabelIcon(labelName) {
+    return LABEL_CONFIG[labelName]?.icon || '';
+  }
+
+  // 計算左右區塊的顏色
+  function calculateBlockColors(labels) {
+    const leftLabels = labels.filter(label => LABEL_CONFIG[label]?.block === 'left');
+    const rightLabels = labels.filter(label => LABEL_CONFIG[label]?.block === 'right');
+
+    let leftColor = null;
+    let rightColor = null;
+
+    // 計算左邊區塊顏色
+    if (leftLabels.length > 0) {
+      if (leftLabels.length === 1) {
+        leftColor = LABEL_CONFIG[leftLabels[0]].color;
+      } else {
+        // 多個標籤，使用漸層或混合色
+        const colors = leftLabels.map(label => LABEL_CONFIG[label].color);
+        // 使用第一個顏色作為主要顏色（可以改為漸層）
+        leftColor = colors[0];
+      }
+    }
+
+    // 計算右邊區塊顏色
+    if (rightLabels.length > 0) {
+      if (rightLabels.length === 1) {
+        rightColor = LABEL_CONFIG[rightLabels[0]].color;
+      } else {
+        // 多個標籤，使用漸層或混合色
+        const colors = rightLabels.map(label => LABEL_CONFIG[label].color);
+        // 使用第一個顏色作為主要顏色（可以改為漸層）
+        rightColor = colors[0];
+      }
+    }
+
+    return { leftColor, rightColor, leftLabels, rightLabels };
+  }
+
+  // 暫時禁用 MutationObserver 的輔助函數
+  function withObserverDisabled(callback) {
+    let wasObserving = false;
+    if (labelManagerObserver) {
+      wasObserving = true;
+      labelManagerObserver.disconnect();
+    }
+    
+    try {
+      return callback();
+    } finally {
+      if (wasObserving && labelManagerObserver) {
+        labelManagerObserver.observe(document.body, {
+          childList: true,
+          subtree: true
+        });
+      }
+    }
+  }
+
+  // 應用標籤樣式到卡片
+  function applyLabelStyles(card, labels) {
+    // 在修改 DOM 時暫時禁用 MutationObserver，避免觸發循環
+    return withObserverDisabled(() => {
+    // 移除舊的樣式類別
+    card.classList.remove(
+      'jira-crm-label-left-orange',
+      'jira-crm-label-left-red',
+      'jira-crm-label-left-orange-red',
+      'jira-crm-label-right-blue',
+      'jira-crm-label-right-green',
+      'jira-crm-label-right-blue-green',
+      'jira-crm-label-both'
+    );
+
+    const { leftColor, rightColor, leftLabels, rightLabels } = calculateBlockColors(labels);
+
+    // 移除舊的狀態圖示
+    const oldIcons = card.querySelectorAll('.jira-crm-label-status-icons');
+    oldIcons.forEach(icon => icon.remove());
+
+    // 如果沒有標籤，移除所有樣式
+    if (labels.length === 0) {
+      card.style.removeProperty('background');
+      card.style.removeProperty('background-image');
+      card.style.removeProperty('background-color');
+      return;
+    }
+
+    // 顯示狀態圖示
+    const statusIcons = document.createElement('div');
+    statusIcons.className = 'jira-crm-label-status-icons';
+    const icons = labels.map(label => getLabelIcon(label)).filter(icon => icon).join('');
+    if (icons) {
+      statusIcons.textContent = icons;
+      statusIcons.title = labels.join(', ');
+      // 將圖示插入到卡片標題附近或右上角
+      const cardHeader = card.querySelector('[data-testid*="issue-card-title"], .js-issue-card-title, h3, h4') || 
+                        card.querySelector('[class*="title"]') ||
+                        card.firstElementChild;
+      if (cardHeader) {
+        cardHeader.appendChild(statusIcons);
+      } else {
+        card.insertBefore(statusIcons, card.firstChild);
+      }
+    }
+
+    // 應用左右分區顏色
+    // 使用 background-image 和 setProperty 設定樣式，並加上 !important
+    if (leftColor && rightColor) {
+      // 兩個區塊都有顏色，使用漸層
+      const gradientValue = `linear-gradient(to right, ${leftColor} 50%, ${rightColor} 50%)`;
+      card.style.setProperty('background-image', gradientValue, 'important');
+      card.style.setProperty('background-color', 'transparent', 'important');
+      card.classList.add('jira-crm-label-both');
+    } else if (leftColor) {
+      // 只有左邊區塊
+      const gradientValue = `linear-gradient(to right, ${leftColor} 50%, transparent 50%)`;
+      card.style.setProperty('background-image', gradientValue, 'important');
+      card.style.setProperty('background-color', 'transparent', 'important');
+      if (leftLabels.includes('請求連線') && leftLabels.includes('顧問回應')) {
+        card.classList.add('jira-crm-label-left-orange-red');
+      } else if (leftLabels.includes('請求連線')) {
+        card.classList.add('jira-crm-label-left-orange');
+      } else if (leftLabels.includes('顧問回應')) {
+        card.classList.add('jira-crm-label-left-red');
+      }
+    } else if (rightColor) {
+      // 只有右邊區塊
+      const gradientValue = `linear-gradient(to right, transparent 50%, ${rightColor} 50%)`;
+      card.style.setProperty('background-image', gradientValue, 'important');
+      card.style.setProperty('background-color', 'transparent', 'important');
+      if (rightLabels.includes('工程回應') && rightLabels.includes('連線已開')) {
+        card.classList.add('jira-crm-label-right-blue-green');
+      } else if (rightLabels.includes('工程回應')) {
+        card.classList.add('jira-crm-label-right-blue');
+      } else if (rightLabels.includes('連線已開')) {
+        card.classList.add('jira-crm-label-right-green');
+      }
+    }
+    });
+  }
+
+  // 偵測 Dashboard 卡片
+  function detectDashboardCards() {
+    const cardSelectors = [
+      '[data-testid*="issue-card"]',
+      '[data-testid*="card"]',
+      '.js-issue-card',
+      '[class*="IssueCard"]',
+      '[class*="issue-card"]'
+    ];
+
+    const cards = [];
+    const seenIssueKeys = new Set(); // 用於追蹤本次檢測中已看到的 Issue Key
+    
+    for (const selector of cardSelectors) {
+      const found = document.querySelectorAll(selector);
+      if (found.length > 0) {
+        found.forEach(card => {
+          // 先檢查 WeakSet（快速檢查）
+          if (processedCards.has(card)) {
+            return;
+          }
+          
+          // 提取 Issue Key 並檢查是否已處理
+          const issueKey = extractIssueKeyFromCard(card);
+          if (issueKey) {
+            // 檢查是否已經處理過
+            if (processedIssueKeys.has(issueKey)) {
+              return;
+            }
+            // 檢查本次檢測中是否已經看到過
+            if (seenIssueKeys.has(issueKey)) {
+              return;
+            }
+            seenIssueKeys.add(issueKey);
+          }
+          
+          cards.push(card);
+        });
+      }
+    }
+
+    return cards;
+  }
+
+  // 處理單個卡片
+  async function processCard(card) {
+    // 先檢查 WeakSet（快速檢查）
+    if (processedCards.has(card)) {
+      return;
+    }
+
+    const issueKey = extractIssueKeyFromCard(card);
+    if (!issueKey) {
+      log('無法從卡片提取 Issue Key:', card);
+      return;
+    }
+
+    // 檢查該 Issue Key 是否已經處理過
+    if (processedIssueKeys.has(issueKey)) {
+      const existingCard = processedIssueKeys.get(issueKey);
+      // 如果卡片元素相同，跳過
+      if (existingCard === card) {
+        processedCards.add(card);
+        return;
+      }
+      // 如果不同（可能是卡片重新渲染），移除舊的按鈕
+      log('檢測到 Issue Key 重複，移除舊的按鈕:', issueKey);
+      const oldWrapper = existingCard.querySelector('.jira-crm-label-toggle-wrapper');
+      if (oldWrapper) {
+        oldWrapper.remove();
+      }
+      // 從 WeakSet 中移除舊卡片（如果可能）
+      processedCards.delete(existingCard);
+    }
+
+    // 標記為已處理
+    processedCards.add(card);
+    processedIssueKeys.set(issueKey, card);
+    log('處理卡片:', issueKey);
+
+    // 取得 labels
+    const labels = await getIssueLabels(issueKey);
+    log('卡片 labels:', issueKey, labels);
+
+    // 應用樣式
+    applyLabelStyles(card, labels);
+
+    // 創建切換按鈕
+    createLabelToggleButtons(card, issueKey, labels);
+  }
+
+  // 處理所有卡片
+  async function processAllCards() {
+    // 如果正在處理，跳過此次處理
+    if (isProcessing) {
+      log('正在處理中，跳過此次處理');
+      return;
+    }
+    
+    isProcessing = true;
+    try {
+      const cards = detectDashboardCards();
+      log('偵測到卡片數量:', cards.length);
+
+      for (const card of cards) {
+        await processCard(card);
+      }
+    } finally {
+      isProcessing = false;
+    }
+  }
+
+  // 創建標籤切換按鈕
+  function createLabelToggleButtons(card, issueKey, currentLabels) {
+    // 在修改 DOM 時暫時禁用 MutationObserver，避免觸發循環
+    return withObserverDisabled(() => {
+    // 移除所有可能的按鈕元素，確保沒有殘留
+    const oldWrappers = card.querySelectorAll('.jira-crm-label-toggle-wrapper');
+    oldWrappers.forEach(wrapper => wrapper.remove());
+    
+    // 也移除可能的殘留元素（如果 wrapper 沒有被正確移除）
+    const oldButtons = card.querySelectorAll('.jira-crm-label-toggle-main-btn, .jira-crm-rabbit-icon');
+    oldButtons.forEach(btn => {
+      const wrapper = btn.closest('.jira-crm-label-toggle-wrapper');
+      if (wrapper) {
+        wrapper.remove();
+      } else {
+        // 如果找不到 wrapper，直接移除按鈕及其父元素
+        const parent = btn.parentElement;
+        if (parent && (parent.classList.contains('jira-crm-label-toggle-wrapper') || 
+                       parent.classList.contains('jira-crm-label-toggle-main-btn'))) {
+          parent.remove();
+        } else {
+          btn.remove();
+        }
+      }
+    });
+    
+    // 移除可能的展開區域殘留
+    const oldExpandAreas = card.querySelectorAll('.jira-crm-label-toggle-expand-area');
+    oldExpandAreas.forEach(area => area.remove());
+
+    // 創建外層容器
+    const wrapper = document.createElement('div');
+    wrapper.className = 'jira-crm-label-toggle-wrapper';
+    wrapper.setAttribute('data-expanded', 'false');
+
+    // 創建主按鈕（黃色兔子圖示）
+    const mainButton = document.createElement('button');
+    mainButton.className = 'jira-crm-label-toggle-main-btn';
+    mainButton.setAttribute('data-issue-key', issueKey);
+    mainButton.setAttribute('data-expanded', 'false');
+    mainButton.title = '展開標籤選項';
+    
+    // 使用兔子圖示（優先使用 PNG，如果載入失敗則使用 JPG）
+    const rabbitImg = document.createElement('img');
+    rabbitImg.src = chrome.runtime.getURL('rabbitr.png');
+    rabbitImg.alt = '🐰';
+    rabbitImg.className = 'jira-crm-rabbit-icon';
+    rabbitImg.onerror = function() {
+      // 如果 PNG 載入失敗，嘗試使用 JPG
+      this.src = chrome.runtime.getURL('rabbit.jpg');
+      this.onerror = function() {
+        // 如果都載入失敗，使用 Emoji 替代
+        this.style.display = 'none';
+        mainButton.textContent = '🐰';
+      };
+    };
+    mainButton.appendChild(rabbitImg);
+
+    // 創建展開區域（預設隱藏）
+    const expandArea = document.createElement('div');
+    expandArea.className = 'jira-crm-label-toggle-expand-area';
+    expandArea.style.display = 'none';
+
+    // 創建按鈕容器
+    const container = document.createElement('div');
+    container.className = 'jira-crm-label-toggle-container';
+
+    // 左邊按鈕區塊
+    const leftBlock = document.createElement('div');
+    leftBlock.className = 'jira-crm-label-toggle-block jira-crm-label-toggle-left';
+    
+    // 右邊按鈕區塊
+    const rightBlock = document.createElement('div');
+    rightBlock.className = 'jira-crm-label-toggle-block jira-crm-label-toggle-right';
+
+    // 創建按鈕
+    Object.keys(LABEL_CONFIG).forEach(labelName => {
+      const config = LABEL_CONFIG[labelName];
+      const isActive = currentLabels.includes(labelName);
+      
+      const button = document.createElement('button');
+      button.className = `jira-crm-label-toggle-btn ${isActive ? 'active' : ''}`;
+      button.setAttribute('data-label', labelName);
+      button.setAttribute('data-issue-key', issueKey);
+      button.textContent = config.icon;
+      button.title = labelName + (isActive ? ' (已設定)' : '');
+      
+      if (isActive) {
+        button.classList.add('active');
+      }
+
+      // 添加到對應的區塊
+      if (config.block === 'left') {
+        leftBlock.appendChild(button);
+      } else {
+        rightBlock.appendChild(button);
+      }
+    });
+
+    // 添加清空按鈕
+    const clearButton = document.createElement('button');
+    clearButton.className = 'jira-crm-label-toggle-btn jira-crm-label-toggle-clear';
+    clearButton.setAttribute('data-issue-key', issueKey);
+    clearButton.textContent = '×';
+    clearButton.title = '清空所有標籤';
+    rightBlock.appendChild(clearButton);
+
+    container.appendChild(leftBlock);
+    container.appendChild(rightBlock);
+    expandArea.appendChild(container);
+
+    wrapper.appendChild(mainButton);
+    wrapper.appendChild(expandArea);
+
+    // 主按鈕點擊事件：展開/收起
+    mainButton.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      
+      const isExpanded = mainButton.getAttribute('data-expanded') === 'true';
+      
+      if (isExpanded) {
+        // 收起
+        expandArea.style.display = 'none';
+        mainButton.setAttribute('data-expanded', 'false');
+        wrapper.setAttribute('data-expanded', 'false');
+        mainButton.title = '展開標籤選項';
+      } else {
+        // 展開
+        expandArea.style.display = 'flex';
+        mainButton.setAttribute('data-expanded', 'true');
+        wrapper.setAttribute('data-expanded', 'true');
+        mainButton.title = '收起標籤選項';
+      }
+    });
+
+    // 點擊卡片外部時收起（可選）
+    const handleClickOutside = (e) => {
+      if (!wrapper.contains(e.target) && mainButton.getAttribute('data-expanded') === 'true') {
+        expandArea.style.display = 'none';
+        mainButton.setAttribute('data-expanded', 'false');
+        wrapper.setAttribute('data-expanded', 'false');
+        mainButton.title = '展開標籤選項';
+        document.removeEventListener('click', handleClickOutside);
+      }
+    };
+
+    // 當展開時，監聽外部點擊
+    mainButton.addEventListener('click', () => {
+      if (mainButton.getAttribute('data-expanded') === 'true') {
+        setTimeout(() => {
+          document.addEventListener('click', handleClickOutside);
+        }, 0);
+      }
+    });
+
+    // 確保卡片本身有相對定位
+    const cardStyle = window.getComputedStyle(card);
+    if (cardStyle.position === 'static' || cardStyle.position === '') {
+      card.style.position = 'relative';
+    }
+    
+    // 優先直接插入到卡片本身，確保定位準確
+    // 這樣可以避免因為 header 選擇器不準確導致的偏移
+    card.appendChild(wrapper);
+    
+    // 如果卡片有 overflow 隱藏，確保按鈕不會被裁剪
+    if (cardStyle.overflow === 'hidden' || cardStyle.overflowY === 'hidden') {
+      // 嘗試調整 z-index 或使用其他方法
+      wrapper.style.zIndex = '1000';
+    }
+    });
+  }
+
+  // 切換標籤
+  async function toggleLabel(issueKey, labelName) {
+    try {
+      log('切換標籤:', issueKey, labelName);
+
+      // 取得當前 labels
+      const currentLabels = await getIssueLabels(issueKey);
+      log('當前 labels:', currentLabels);
+
+      let newLabels = [...currentLabels];
+
+      // 檢查標籤是否已存在
+      const labelIndex = newLabels.indexOf(labelName);
+      
+      if (labelIndex >= 0) {
+        // 標籤已存在，移除它
+        newLabels.splice(labelIndex, 1);
+        log('移除標籤:', labelName);
+      } else {
+        // 標籤不存在，添加它
+        newLabels.push(labelName);
+        log('添加標籤:', labelName);
+
+        // 處理互斥規則
+        const exclusiveLabels = MUTUAL_EXCLUSION[labelName] || [];
+        exclusiveLabels.forEach(exclusiveLabel => {
+          const exclusiveIndex = newLabels.indexOf(exclusiveLabel);
+          if (exclusiveIndex >= 0) {
+            log('移除互斥標籤:', exclusiveLabel);
+            newLabels.splice(exclusiveIndex, 1);
+          }
+        });
+      }
+
+      log('新的 labels:', newLabels);
+
+      // 更新 labels
+      const response = await chrome.runtime.sendMessage({
+        action: 'updateIssueLabels',
+        data: { issueKey, labels: newLabels }
+      });
+
+      if (response && response.success) {
+        log('更新 labels 成功');
+        
+        // 重新處理卡片
+        const cards = detectDashboardCards();
+        for (const card of cards) {
+          const cardIssueKey = extractIssueKeyFromCard(card);
+          if (cardIssueKey === issueKey) {
+            // 清除處理標記，強制重新處理
+            processedCards.delete(card);
+            processedIssueKeys.delete(issueKey);
+            await processCard(card);
+            break;
+          }
+        }
+      } else {
+        throw new Error(response?.error || '更新 labels 失敗');
+      }
+    } catch (error) {
+      error('切換標籤時發生錯誤:', error);
+      alert('切換標籤失敗：\n\n' + error.message);
+    }
+  }
+
+  // 清空所有標籤
+  async function clearAllLabels(issueKey) {
+    try {
+      log('清空所有標籤:', issueKey);
+
+      const response = await chrome.runtime.sendMessage({
+        action: 'updateIssueLabels',
+        data: { issueKey, labels: [] }
+      });
+
+      if (response && response.success) {
+        log('清空 labels 成功');
+        
+        // 重新處理卡片
+        const cards = detectDashboardCards();
+        for (const card of cards) {
+          const cardIssueKey = extractIssueKeyFromCard(card);
+          if (cardIssueKey === issueKey) {
+            processedCards.delete(card);
+            processedIssueKeys.delete(issueKey);
+            await processCard(card);
+            break;
+          }
+        }
+      } else {
+        throw new Error(response?.error || '清空 labels 失敗');
+      }
+    } catch (error) {
+      error('清空標籤時發生錯誤:', error);
+      alert('清空標籤失敗：\n\n' + error.message);
+    }
+  }
+
+  // 處理按鈕點擊事件（使用事件委派）
+  document.addEventListener('click', async (e) => {
+    // 檢查是否點擊了主按鈕（已在 createLabelToggleButtons 中處理）
+    if (e.target.closest('.jira-crm-label-toggle-main-btn')) {
+      return; // 主按鈕的點擊事件已在 createLabelToggleButtons 中處理
+    }
+
+    const button = e.target.closest('.jira-crm-label-toggle-btn');
+    if (!button) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const issueKey = button.getAttribute('data-issue-key');
+    const labelName = button.getAttribute('data-label');
+
+    if (!issueKey) return;
+
+    if (button.classList.contains('jira-crm-label-toggle-clear')) {
+      // 清空所有標籤
+      await clearAllLabels(issueKey);
+    } else if (labelName) {
+      // 切換標籤
+      await toggleLabel(issueKey, labelName);
+    }
+  });
+
+  // 初始化 Dashboard 標籤管理器
+  function initDashboardLabelManager() {
+    if (labelManagerInitialized) {
+      return;
+    }
+
+    // 檢查是否為 Dashboard 頁面
+    const isDashboard = window.location.pathname.includes('/boards/') || 
+                       window.location.pathname.includes('/jira/software/');
+    
+    if (!isDashboard) {
+      log('不是 Dashboard 頁面，不初始化標籤管理器');
+      return;
+    }
+
+    log('初始化 Dashboard 標籤管理器');
+    labelManagerInitialized = true;
+
+    // 立即處理現有卡片
+    processAllCards();
+
+    // 監聽卡片變化
+    let processTimeout = null;
+    labelManagerObserver = new MutationObserver((mutations) => {
+      let shouldProcess = false;
+      
+      for (const mutation of mutations) {
+        if (mutation.addedNodes.length > 0) {
+          for (const node of mutation.addedNodes) {
+            if (node.nodeType === 1) {
+              // 更嚴格地過濾我們自己添加的元素
+              // 檢查節點本身是否為我們添加的元素
+              if (node.classList && (
+                node.classList.contains('jira-crm-label-toggle-wrapper') ||
+                node.classList.contains('jira-crm-label-toggle-container') ||
+                node.classList.contains('jira-crm-label-toggle-main-btn') ||
+                node.classList.contains('jira-crm-label-toggle-expand-area') ||
+                node.classList.contains('jira-crm-label-status-icons') ||
+                node.classList.contains('jira-crm-label-toggle-extra-wrapper') ||
+                node.classList.contains('jira-crm-label-toggle-extra-options') ||
+                node.classList.contains('jira-crm-label-toggle-block') ||
+                node.classList.contains('jira-crm-label-toggle-btn') ||
+                node.classList.contains('jira-crm-rabbit-icon')
+              )) {
+                continue;
+              }
+              
+              // 檢查節點的父元素是否包含我們添加的元素
+              let isOurElement = false;
+              let parent = node.parentElement;
+              while (parent && parent !== document.body) {
+                if (parent.classList && (
+                  parent.classList.contains('jira-crm-label-toggle-wrapper') ||
+                  parent.classList.contains('jira-crm-label-toggle-container') ||
+                  parent.classList.contains('jira-crm-label-toggle-expand-area') ||
+                  parent.classList.contains('jira-crm-label-toggle-extra-wrapper') ||
+                  parent.classList.contains('jira-crm-label-toggle-extra-options')
+                )) {
+                  // 如果父元素是我們添加的元素，標記並跳出
+                  isOurElement = true;
+                  break;
+                }
+                parent = parent.parentElement;
+              }
+              
+              // 如果節點的父元素是我們添加的元素，跳過
+              if (isOurElement) {
+                continue;
+              }
+              
+              // 檢查是否包含我們自己添加的元素
+              if (node.querySelector && (
+                node.querySelector('.jira-crm-label-toggle-wrapper') ||
+                node.querySelector('.jira-crm-label-status-icons') ||
+                node.querySelector('.jira-crm-label-toggle-main-btn') ||
+                node.querySelector('.jira-crm-label-toggle-container') ||
+                node.querySelector('.jira-crm-label-toggle-expand-area')
+              )) {
+                continue;
+              }
+
+              // 檢查是否為卡片或包含卡片
+              const isCard = node.matches && (
+                node.matches('[data-testid*="issue-card"]') ||
+                node.matches('[data-testid*="card"]') ||
+                node.matches('.js-issue-card') ||
+                node.matches('[class*="IssueCard"]') ||
+                node.matches('[class*="issue-card"]')
+              );
+              const containsCard = node.querySelector && (
+                node.querySelector('[data-testid*="issue-card"]') ||
+                node.querySelector('[data-testid*="card"]') ||
+                node.querySelector('.js-issue-card') ||
+                node.querySelector('[class*="IssueCard"]') ||
+                node.querySelector('[class*="issue-card"]')
+              );
+              
+              if (isCard || containsCard) {
+                shouldProcess = true;
+                break;
+              }
+            }
+          }
+          if (shouldProcess) break;
+        }
+      }
+      
+      if (shouldProcess) {
+        // 使用防抖避免頻繁處理
+        // 如果正在處理中，不觸發新的處理
+        if (isProcessing) {
+          log('正在處理中，跳過 MutationObserver 觸發');
+          return;
+        }
+        
+        if (processTimeout) {
+          clearTimeout(processTimeout);
+        }
+        processTimeout = setTimeout(() => {
+          // 再次檢查是否正在處理（防止在延遲期間開始處理）
+          if (!isProcessing) {
+            processAllCards();
+          }
+          processTimeout = null;
+        }, 500); // 增加防抖時間到 500ms，減少觸發頻率
+      }
+    });
+
+    // 監聽整個 body 的變化
+    labelManagerObserver.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+  }
+
+  // 在頁面載入時初始化標籤管理器
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(() => {
+        initDashboardLabelManager();
+      }, 1000);
+    });
+  } else {
+    setTimeout(() => {
+      initDashboardLabelManager();
+    }, 1000);
+  }
 })();

@@ -12,15 +12,28 @@
 class CustomerFieldFetcher {
     /**
      * 初始化 JIRA 連接
-     * @param {string} domain - JIRA Domain（例如：104corp.atlassian.net）
+     * @param {string} serverUrl - JIRA Server URL（例如：http://172.19.5.113:10100 或 https://104corp.atlassian.net）
      * @param {string} email - JIRA Email
      * @param {string} apiToken - JIRA API Token
      */
-    constructor(domain, email, apiToken) {
-        this.domain = domain.replace(/\/$/, '');
+    constructor(serverUrl, email, apiToken) {
+        // 支援完整 URL 或舊版的 domain 格式
+        if (serverUrl.startsWith('http://') || serverUrl.startsWith('https://')) {
+            this.serverUrl = serverUrl.replace(/\/$/, ''); // 移除結尾斜線
+        } else {
+            // 向後兼容：舊版 domain 格式
+            this.serverUrl = `https://${serverUrl.replace(/\/$/, '')}`;
+        }
+        
         this.email = email;
         this.apiToken = apiToken;
-        this.baseUrl = `https://${this.domain}/rest/api/3`;
+        
+        // 判斷是 Jira Cloud 還是 Jira Server，自動選擇 API 版本
+        const isCloud = this.serverUrl.includes('atlassian.net');
+        this.apiVersion = isCloud ? '3' : '2';
+        this.baseUrl = `${this.serverUrl}/rest/api/${this.apiVersion}`;
+        
+        console.log(`[CustomerFieldFetcher] 初始化: ${this.serverUrl}, API 版本: ${this.apiVersion}`);
     }
 
     /**

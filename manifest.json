@@ -30,7 +30,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["icons/*.png"],
+      "resources": ["icons/*.png", "rabbit.jpg", "rabbitr.png"],
       "matches": ["https://*.atlassian.net/*"]
     }
   ],
